@@ -1,0 +1,5 @@
+// Módulo que importa demo.qtz: su capa riff@bass presta el ritmo.
+@bass
+part riff {
+  repeat(4) { do2(250) _(250) do2(125) sol1(375) }
+}

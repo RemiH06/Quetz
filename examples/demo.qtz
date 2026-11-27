@@ -1,0 +1,25 @@
+// Ejemplo de la especificación v0 (docs/diseno.md). Aún no hay intérprete.
+import samples as samp
+
+@guitar
+part riff {
+  do4(1000)
+  _(1500)                        // espera
+  re4(500)
+  mi4(3000)
+}
+
+@piano
+part riff {
+  every(1000, 10s) { do(500) re(300) }
+  [do mi sol](2000, vel: 0.6)
+}
+
+@metal_drum
+part riff = samp.riff@bass       // ritmo de samples.qtz, timbre de metal_drum
+
+part subida(n) {
+  for (i in 0..n) { do(200 + 50 * sin(i)).up(i) }
+}
+
+play riff * 4 >> subida(8)
