@@ -1,0 +1,8 @@
+// Iteración 1: una melodía de punta a punta.
+@guitar
+part melodia {
+  do4(500) re4(500) mi4(500) _(250)
+  sol4(250, vel: 0.6) la4(500) sol4(1s)
+}
+
+play melodia

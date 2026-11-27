@@ -24,7 +24,7 @@ bpm = 120                         # opcional; habilita la unidad b (beat)
 [instruments.guitar]
 color = "#E4572E"                 # obligatorio y único en el proyecto
 wave  = "sin(x) + 0.4*sin(2*x)"   # timbre: un periodo en x ∈ [0, tau)
-env   = { a = 5, d = 120, s = 0.6, r = 300 }   # envolvente ADSR en ms (s es nivel 0 a 1)
+env   = { a = 5, d = 120, s = 0.6, r = 300 }   # envolvente ADSR en ms (s es nivel 0 a 1); opcional, por omisión { a = 5, d = 0, s = 1, r = 50 }
 
 [instruments.metal_drum]
 color  = "#2E86AB"

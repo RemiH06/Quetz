@@ -113,4 +113,5 @@ Total estimado: de 10 a 14 sesiones. El supuesto que más puede alargarlo es el 
 
 ## 10. Registro de cambios
 
+- 2026-11-27: iteración 1 cerrada. `melodia.qtz` da el mismo WAV en Windows y Linux (SHA-256 `8f6d1f76…`). Se adelantaron piezas baratas: capas, herencia de instrumento, `vel:`, unidad `s` y toda la matemática de §8 salvo `rand` y `noise`. Por decisión de implementación, `env` es opcional con valor por omisión `{ a = 5, d = 0, s = 1, r = 50 }`.
 - 2026-11-27: versión inicial. Se fijan la parte sin instrumento como error, `every` con duración exacta, `play` obligatorio y la normalización al pico.
