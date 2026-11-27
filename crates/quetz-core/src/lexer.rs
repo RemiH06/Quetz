@@ -3,16 +3,25 @@ use crate::diag::{Diagnostic, Span};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Ident(String),
-    /// Número con su unidad pegada (`500ms`, `10s`), si la trae.
+    /// Número con su unidad pegada (`500ms`, `10s`, `2b`), si la trae. Una fracción pegada
+    /// (`1/8`) llega con unidad `/` y su valor ya dividido.
     Num(f64, Option<String>),
     LParen,
     RParen,
     LBrace,
     RBrace,
+    LBracket,
+    RBracket,
     Comma,
     Colon,
     Semi,
+    /// `@` con espacio antes: decorador.
     At,
+    /// `@` pegado a lo anterior (`riff@piano`): selección de capa.
+    AtGlued,
+    Dot,
+    Shr,
+    Amp,
     Plus,
     Minus,
     Star,
@@ -47,6 +56,26 @@ pub fn lex(file: &str, src: &str) -> Result<Vec<(Tok, Span)>, Diagnostic> {
                 }
             }
             let value: f64 = src[start..i].parse().expect("solo dígitos y un punto");
+            let int_part = !src[start..i].contains('.');
+            if int_part && i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1].is_ascii_digit()
+            {
+                let den_start = i + 1;
+                i = den_start;
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
+                let den: f64 = src[den_start..i].parse().expect("solo dígitos");
+                if den == 0.0 {
+                    return Err(Diagnostic::new(
+                        file,
+                        src,
+                        Span::new(start, i),
+                        "fracción con denominador 0",
+                    ));
+                }
+                toks.push((Tok::Num(value / den, Some("/".into())), Span::new(start, i)));
+                continue;
+            }
             let unit_start = i;
             while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
                 i += 1;
@@ -75,7 +104,16 @@ pub fn lex(file: &str, src: &str) -> Result<Vec<(Tok, Span)>, Diagnostic> {
                 b',' => Tok::Comma,
                 b':' => Tok::Colon,
                 b';' => Tok::Semi,
+                b'@' if start > 0 && !bytes[start - 1].is_ascii_whitespace() => Tok::AtGlued,
                 b'@' => Tok::At,
+                b'[' => Tok::LBracket,
+                b']' => Tok::RBracket,
+                b'.' => Tok::Dot,
+                b'&' => Tok::Amp,
+                b'>' if bytes.get(i) == Some(&b'>') => {
+                    i += 1;
+                    Tok::Shr
+                }
                 b'+' => Tok::Plus,
                 b'-' => Tok::Minus,
                 b'*' => Tok::Star,
@@ -120,6 +158,31 @@ mod tests {
                 Tok::Eof
             ]
         );
+    }
+
+    #[test]
+    fn fracciones_operadores_y_arroba() {
+        assert_eq!(
+            kinds("1/8 1 / 8 a@b @c >> & . [ ]"),
+            vec![
+                Tok::Num(0.125, Some("/".into())),
+                Tok::Num(1.0, None),
+                Tok::Slash,
+                Tok::Num(8.0, None),
+                Tok::Ident("a".into()),
+                Tok::AtGlued,
+                Tok::Ident("b".into()),
+                Tok::At,
+                Tok::Ident("c".into()),
+                Tok::Shr,
+                Tok::Amp,
+                Tok::Dot,
+                Tok::LBracket,
+                Tok::RBracket,
+                Tok::Eof
+            ]
+        );
+        assert!(lex("t", "1/0").is_err());
     }
 
     #[test]

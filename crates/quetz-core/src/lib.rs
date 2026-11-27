@@ -3,6 +3,7 @@
 
 pub mod diag;
 pub mod eval;
+pub mod export;
 mod lexer;
 pub mod manifest;
 mod math;

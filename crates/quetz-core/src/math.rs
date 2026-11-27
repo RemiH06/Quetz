@@ -10,7 +10,7 @@ pub const TAU: f64 = core::f64::consts::TAU;
 /// Error de evaluación: mensaje y dónde ocurrió.
 pub type EvalError = (String, Span);
 
-fn constant(name: &str) -> Option<f64> {
+pub fn constant(name: &str) -> Option<f64> {
     match name {
         "pi" => Some(PI),
         "tau" => Some(TAU),
@@ -20,7 +20,7 @@ fn constant(name: &str) -> Option<f64> {
 }
 
 /// Funciones integradas: `None` si el nombre no existe, `Err` si la aridad no cuadra.
-fn call(name: &str, a: &[f64]) -> Option<Result<f64, String>> {
+pub fn call(name: &str, a: &[f64]) -> Option<Result<f64, String>> {
     let arity = |n: usize, v: f64| {
         if a.len() == n {
             Ok(v)
@@ -73,19 +73,42 @@ fn call(name: &str, a: &[f64]) -> Option<Result<f64, String>> {
     })
 }
 
-/// Convierte una duración con unidad a milisegundos.
-pub fn to_ms(value: f64, unit: Option<&str>) -> Result<f64, String> {
+/// Convierte una duración con unidad a milisegundos. `b` es un beat y una fracción (`1/8`)
+/// es parte de un compás de 4 beats; las dos necesitan `bpm`.
+pub fn to_ms(value: f64, unit: Option<&str>, bpm: Option<f64>) -> Result<f64, String> {
+    let beat = || {
+        bpm.map(|b| 60_000.0 / b).ok_or_else(|| {
+            "los beats y las fracciones necesitan `bpm` en [project] de quetz.toml".to_string()
+        })
+    };
     match unit {
         None | Some("ms") => Ok(value),
         Some("s") => Ok(value * 1000.0),
-        Some(u) => Err(format!("unidad desconocida `{u}` (por ahora: `ms` y `s`)")),
+        Some("b") => Ok(value * beat()?),
+        Some("/") => Ok(value * 4.0 * beat()?),
+        Some(u) => Err(format!("unidad desconocida `{u}`: usa `ms`, `s` o `b`")),
     }
 }
 
-/// Evalúa una expresión numérica. `var` resuelve los nombres que no son constantes.
+/// Operación aritmética entre números; `None` si el operador es de patrones.
+pub fn arith(op: BinOp, l: f64, r: f64) -> Option<f64> {
+    Some(match op {
+        BinOp::Add => l + r,
+        BinOp::Sub => l - r,
+        BinOp::Mul => l * r,
+        BinOp::Div => l / r,
+        BinOp::Rem => libm::fmod(l, r),
+        BinOp::Seq | BinOp::Par => return None,
+    })
+}
+
+/// Evalúa una expresión solo numérica, como la fórmula `wave`. `var` resuelve los nombres
+/// que no son constantes.
 pub fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<f64>) -> Result<f64, EvalError> {
     match e {
-        Expr::Num { value, unit, span } => to_ms(*value, unit.as_deref()).map_err(|m| (m, *span)),
+        Expr::Num { value, unit, span } => {
+            to_ms(*value, unit.as_deref(), None).map_err(|m| (m, *span))
+        }
         Expr::Ident { name, span } => var(name)
             .or_else(|| constant(name))
             .ok_or_else(|| (format!("`{name}` no está definido"), *span)),
@@ -94,13 +117,7 @@ pub fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<f64>) -> Result<f64, EvalErro
             op, left, right, ..
         } => {
             let (l, r) = (eval(left, var)?, eval(right, var)?);
-            Ok(match op {
-                BinOp::Add => l + r,
-                BinOp::Sub => l - r,
-                BinOp::Mul => l * r,
-                BinOp::Div => l / r,
-                BinOp::Rem => libm::fmod(l, r),
-            })
+            arith(*op, l, r).ok_or_else(|| ("aquí solo van números".into(), e.span()))
         }
         Expr::Call {
             name,
@@ -123,6 +140,7 @@ pub fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<f64>) -> Result<f64, EvalErro
                 None => Err((format!("`{name}` no es una función matemática"), *name_span)),
             }
         }
+        other => Err(("aquí solo van números".into(), other.span())),
     }
 }
 
@@ -162,6 +180,16 @@ mod tests {
                 .contains("no es una función")
         );
         let e = parse_expr("t", "3b").unwrap();
-        assert!(eval(&e, &|_| None).unwrap_err().0.contains("unidad"));
+        assert!(eval(&e, &|_| None).unwrap_err().0.contains("bpm"));
+        let e = parse_expr("t", "do(1)").unwrap();
+        assert!(eval(&e, &|_| None).is_err());
+    }
+
+    #[test]
+    fn unidades_con_bpm() {
+        assert_eq!(to_ms(1.0, Some("b"), Some(120.0)), Ok(500.0));
+        assert_eq!(to_ms(0.125, Some("/"), Some(120.0)), Ok(250.0));
+        assert_eq!(to_ms(2.0, Some("s"), None), Ok(2000.0));
+        assert!(to_ms(1.0, Some("min"), None).is_err());
     }
 }

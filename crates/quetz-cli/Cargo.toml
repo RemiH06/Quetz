@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 hound = "3.5.1"
 quetz-core = { version = "0.1.0", path = "../quetz-core" }
+serde_json = "1.0.154"
 
 [[bin]]
 name = "quetz"

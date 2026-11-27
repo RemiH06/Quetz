@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
 use crate::diag::{Diagnostic, Span};
@@ -12,7 +12,7 @@ use crate::parser::parse_expr;
 /// Muestras de un periodo de `wave`.
 pub const TABLE_SIZE: usize = 2048;
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Env {
     pub a: f64,

@@ -41,7 +41,7 @@ Reglas:
 
 - Comentarios: `// hasta el fin de línea`.
 - Los saltos de línea y espacios no tienen significado: `do(500) re(300)` en una línea es lo mismo que en dos. `;` es separador opcional.
-- Números: `500`, `0.6`, `1/8` (fracción, solo como duración).
+- Números: `500`, `0.6`, `1/8` (fracción, solo como duración). La fracción va pegada: `1/8` es un octavo de compás y `1 / 8`, con espacios, es una división.
 - Extensión de archivo: `.qtz`.
 
 ## 4. Notas
@@ -98,7 +98,7 @@ part subida(n) {            // con parámetros
 
 **Decorador.** `@instrumento` asigna el instrumento a la parte que le sigue. El editor pinta el decorador y la parte con el color del manifiesto. Una parte sin decorador hereda el instrumento de quien la toca. Si se toca sin instrumento (por ejemplo, directo en `play`), es error.
 
-**Capas.** Varias partes con el mismo nombre y distinto instrumento son capas de una misma sección:
+**Capas.** Varias partes con el mismo nombre y distinto instrumento son capas de una misma sección. El `@` que elige una capa va pegado al nombre (`riff@piano`); con espacio antes es un decorador:
 
 ```qtz
 @guitar part riff { ... }
@@ -122,7 +122,9 @@ Dos partes con el mismo nombre y el mismo instrumento son error. Una sección co
 | `a.up(3)` | transponer 3 semitonos (negativo baja) |
 | `a.speed(2)` | doble de rápido (las duraciones se dividen entre 2) |
 | `a.at(4000)` | desplazar el inicio 4000 ms |
-| `a.vel(0.5)` | escalar la intensidad |
+| `a.vel(0.5)` | escalar la intensidad (el resultado se topa en 1) |
+
+Precedencia, de menor a mayor: `>>`, `&`, `+ -`, `* / %`, `-` unario y los sufijos (`.up(...)`, `@capa`). `a & b >> c` es `(a & b) >> c` y `riff * 4 >> b` es `(riff * 4) >> b`. `a.at(t)` deja un silencio de `t` al inicio, así que el patrón dura `t` más.
 
 Controles de tiempo:
 

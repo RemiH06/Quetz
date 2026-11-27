@@ -1,0 +1,20 @@
+// Iteración 2: patrones y tiempo (sin import ni fn). Con bpm = 120, 1b = 500 ms y 1/8 = 250 ms.
+@guitar
+part riff {
+  do4(1b) _(1/4) re4(1/8) mi4(3b)
+}
+
+@piano
+part riff {
+  every(1000, 4s) { do(500) re(300, vel: 0.5) }
+  [do mi sol](2000, vel: 0.6)
+}
+
+@bass
+part subida(n) {
+  do2(1/8).up(n)
+  sing(1/8, 1/8).sol1
+}
+
+play riff * 2 >> (subida(0) >> subida(2) >> subida(4)).speed(2)
+play riff@piano.up(-12)
