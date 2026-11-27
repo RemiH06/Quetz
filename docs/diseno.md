@@ -96,7 +96,7 @@ part subida(n) {            // con parámetros
 }
 ```
 
-**Decorador.** `@instrumento` asigna el instrumento a la parte que le sigue. El editor pinta el decorador y la parte con el color del manifiesto. Una parte sin decorador hereda el instrumento de quien la toca.
+**Decorador.** `@instrumento` asigna el instrumento a la parte que le sigue. El editor pinta el decorador y la parte con el color del manifiesto. Una parte sin decorador hereda el instrumento de quien la toca. Si se toca sin instrumento (por ejemplo, directo en `play`), es error.
 
 **Capas.** Varias partes con el mismo nombre y distinto instrumento son capas de una misma sección:
 
@@ -108,7 +108,7 @@ riff          // las dos capas a la vez
 riff@piano    // solo la capa del piano
 ```
 
-Dos partes con el mismo nombre y el mismo instrumento son error.
+Dos partes con el mismo nombre y el mismo instrumento son error. Una sección con capas dura lo que su capa más larga.
 
 **Azúcar `sing`.** `sing(espera, dur).nota` equivale a `_(espera) nota(dur)`, y `sing(dur).nota` a `nota(dur)`. Se conserva por legibilidad; la forma canónica es la de §4.
 
@@ -131,7 +131,7 @@ repeat(4) { do(250) mi(250) }          // 4 veces en secuencia
 every(1000, 10s) { do(500) re(300) }   // un ciclo cada 1000 ms durante 10 s
 ```
 
-En `every`, cada ciclo empieza a tiempo aunque el anterior no haya terminado (se enciman). Si el cuerpo dura menos que el periodo, el resto es silencio.
+En `every`, cada ciclo empieza a tiempo aunque el anterior no haya terminado (se enciman). Si el cuerpo dura menos que el periodo, el resto es silencio. El bloque ocupa exactamente su duración total (`10s`): lo que sigue empieza ahí, y las notas que se pasan se enciman sin cortarse.
 
 ## 8. Valores, control y matemáticas
 
@@ -170,7 +170,7 @@ Al tomar una capa de otro módulo se conservan sus tiempos; solo cambia el instr
 
 ## 10. Canción
 
-`play` define lo que suena. Puede haber varios `play`; se tocan en secuencia.
+`play` define lo que suena. Puede haber varios `play`; se tocan en secuencia. Solo suena lo que está en `play`: una expresión suelta en el nivel superior no suena, así un módulo importado nunca toca nada por su cuenta.
 
 ```qtz
 play riff * 4 >> subida(8)
@@ -179,7 +179,6 @@ play riff * 4 >> subida(8)
 ## 11. Decisiones abiertas
 
 - Eventos solo visuales (por ejemplo `flash(200)`, un destello del color del instrumento sin sonido) para coreografiar el fondo del editor.
-- Si una expresión suelta en el nivel superior debería tocarse sin `play`.
 - Efectos (reverb, delay, eco) como parte del instrumento en el manifiesto, como operación de patrón (`a.reverb(...)`) o ambos.
 - Formas que no son el timbre (por ejemplo curvas polares `r = 1 + 0.3*cos(5*t)`) como campo `shape` opcional.
 - Microtonos y afinaciones no temperadas.

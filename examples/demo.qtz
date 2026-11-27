@@ -18,6 +18,7 @@ part riff {
 @metal_drum
 part riff = samp.riff@bass       // ritmo de samples.qtz, timbre de metal_drum
 
+@guitar
 part subida(n) {
   for (i in 0..n) { do(200 + 50 * sin(i)).up(i) }
 }
