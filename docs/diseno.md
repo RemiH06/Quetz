@@ -11,6 +11,7 @@ Estado: borrador de diseño. No hay intérprete todavía.
 3. **Lo que suena es lo que se ve.** La función matemática que define el timbre de un instrumento es también la figura que lo representa.
 4. **Todo es nombre + argumentos.** Notas, silencios, acordes y controles de tiempo se escriben como llamadas: `do4(1000)`, `every(1000, 10s) { ... }`.
 5. **Destino de la transcripción.** La sintaxis debe ser lo bastante regular y compacta para que una canción transcrita automáticamente se emita como Quetz legible.
+6. **Completo por composición, no por palabras clave.** Cada capacidad nueva entra como función u operación de patrón con la forma de siempre (`nombre(args)`, `a.op(...)`), no como sintaxis especial. Si una pieza se puede leer sin conocer el lenguaje, va bien; si una función nueva obliga a explicar una regla aparte, se rediseña.
 
 ## 2. Proyecto y manifiesto
 
@@ -150,6 +151,15 @@ fn doble(x) { return x * 2 } // función que no produce eventos
 
 Tipos: número, booleano, texto, altura, patrón, lista. Recursión permitida.
 
+Reglas:
+
+- **Ámbito.** En el nivel superior solo van `val`, que se evalúan antes que los `play`. Una parte o `fn` ve sus parámetros y los `val` globales, no las variables de quien la llama. El cuerpo de `repeat` y `every` ve las variables de alrededor, pero no las reasigna: se evalúa una vez y se repite.
+- **`fn` no toca notas.** Devuelve un valor con `return`, que puede ser un patrón (`return do(100) >> mi(100)`). Una expresión suelta dentro de una `fn` es error, y terminar sin `return` también.
+- **Alturas y listas.** `do4` sin paréntesis es una altura. `do4 + 7` transpone, `mi - do` da 4. Una altura se toca con duración (`p(500)`) y una lista de alturas es un acorde (`[do mi sol](2000)`, `escala(500)`). `xs[i]` indexa, `len(xs)` mide, `a + b` concatena listas y textos, y `0..n` es la lista de 0 a n - 1.
+- **Pegado.** `(` y `[` pegados a lo anterior llaman o indexan; con espacio empiezan una sentencia nueva: `riff (a >> b)` son dos sentencias.
+- **Instrumento al tocar.** Una nota recibe su instrumento de la parte decorada que la toca, así que `val motivo = la(5000)` puede vivir en el nivel superior.
+- **Límites.** 10 millones de pasos, 256 llamadas anidadas, 1 millón de eventos, listas de 1 millón y 1 hora de partitura. Al pasarse, el error dice cuál.
+
 Funciones matemáticas integradas (las mismas en `.qtz` y en el manifiesto):
 
 - Trigonométricas: `sin cos tan asin acos atan atan2`, hiperbólicas `sinh cosh tanh`
@@ -157,7 +167,7 @@ Funciones matemáticas integradas (las mismas en `.qtz` y en el manifiesto):
 - Redondeo y signo: `abs sign floor ceil round fract mod`
 - Rango: `min max clamp lerp`
 - Constantes: `pi tau e`
-- Azar determinista: `rand(semilla)`, `noise(x)`. La misma semilla da la misma canción en cualquier máquina.
+- Azar determinista: `rand(x)` y `noise(x)` dan números en [0, 1). `rand(3)` siempre da lo mismo; `noise` es suave entre enteros. La semilla global (`quetz render ... --seed N`, 0 por omisión) cambia todos los valores a la vez: la misma fuente con la misma semilla da la misma canción en cualquier máquina. En las fórmulas del manifiesto la semilla siempre es 0, así que el timbre no cambia con `--seed`.
 
 ## 9. Módulos
 
@@ -200,3 +210,38 @@ Revisión hecha el 2026-11-27, de memoria; falta verificar estado actual de cada
 | Forma matemática como timbre | síntesis por wavetable y aditiva; oscilloscope music |
 
 Lo que Quetz propone y no está junto en ninguno: el color único como identidad de cada instrumento en todo el sistema, una misma función como timbre y figura, capas por nombre, y ser el formato de salida de una transcripción automática de canciones (en QuetzBeats).
+
+### 12.1 Por qué usar Quetz
+
+Como lenguaje de audio de propósito general, Quetz no gana. La [lista de lenguajes de audio](https://en.wikipedia.org/wiki/List_of_audio_programming_languages) se divide en tres familias y en cada una hay alguien mejor:
+
+| Familia | Referentes | En qué le ganan a Quetz |
+|---|---|---|
+| Síntesis y DSP | Csound, SuperCollider, ChucK, Faust, Pd/Max | Décadas de unidades de audio, rendimiento y comunidad |
+| Patrones y live coding | TidalCycles, Strudel, Sonic Pi, Gibber | Notación de patrones muy compacta, se toca en vivo |
+| Notación | LilyPond, Alda, ABC, MML | Partitura impresa, formatos ya establecidos |
+
+Quetz vale en el hueco que ninguno cubre bien: ser el **formato de partitura legible, determinista y con imagen** que QuetzBeats produce y consume.
+
+1. **La salida es una partitura como datos, no audio.** Eventos con color y forma, exportables a JSON. MIDI y MusicXML no definen el timbre; Strudel tiene visuales, pero dependen de su runtime de JS. En Quetz la función es timbre y figura, así que los visuales salen de la misma fuente.
+2. **Destino de la transcripción canción → Quetz.** Pide sintaxis regular, sin ambigüedad y lineal en el tiempo. La mininotación de Tidal es cíclica: va bien para loops, mal para una canción con forma A-B-puente. Alda es lineal, pero no tiene timbre ni color.
+3. **Determinismo entre nativo y WASM.** Misma fuente y semilla, mismos samples. SuperCollider y Csound no lo garantizan bit a bit entre máquinas.
+4. **Se incrusta como crate de Rust.** El DAW, la extensión y el navegador usan el mismo núcleo.
+5. **Solfeo de do fijo** (`do#5`, `sib3`): natural para quien aprendió música en español, y casi ningún lenguaje de la lista lo trae.
+
+**Competidor real: Glicol** (Rust, WASM, sintaxis compacta). La línea que separa a Quetz es que Glicol es un grafo de audio en vivo y Quetz una partitura finita con identidad visual. Si los puntos 1 y 2 se diluyen, Quetz sobra.
+
+**Riesgo:** el valor depende de QuetzBeats. Sin transcripción ni visuales, Quetz queda como ejercicio de intérprete en Rust: útil para aprender, insuficiente para que alguien más lo adopte.
+
+### 12.2 Prueba de valor
+
+Escribir la misma pieza (por ejemplo `examples/lenguaje.qtz`) en Quetz, Strudel, Alda y Glicol, y comparar:
+
+| Criterio | Cómo se mide |
+|---|---|
+| Compacto | Líneas y caracteres frente a las otras tres versiones |
+| Legible | Alguien que no conoce Quetz explica qué suena, sin ayuda |
+| Determinista | Misma partitura JSON y mismo WAV (hash) en Windows, Linux y WASM |
+| Con imagen | La partitura trae color y forma por evento sin código extra |
+
+Si Quetz pierde en compacto y legible, se ajusta la sintaxis antes de agregar funciones. Repetir la prueba al cerrar cada versión.

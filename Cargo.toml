@@ -6,3 +6,8 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+# Las pruebas de límites recorren 10 millones de pasos; en debug sin optimizar tardan demasiado.
+# También comprueba que el hash del WAV no depende del nivel de optimización.
+[profile.test]
+opt-level = 1

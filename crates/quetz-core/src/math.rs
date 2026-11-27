@@ -2,7 +2,7 @@
 //! que llaman a la libm del sistema y dan bits distintos en MSVC, glibc y WASM.
 
 use crate::diag::Span;
-use crate::parser::{BinOp, Expr};
+use crate::parser::{BinOp, Expr, UnOp};
 
 pub const PI: f64 = core::f64::consts::PI;
 pub const TAU: f64 = core::f64::consts::TAU;
@@ -19,8 +19,33 @@ pub fn constant(name: &str) -> Option<f64> {
     }
 }
 
+/// SplitMix64: mezcla 64 bits; base de `rand` y `noise`. Escrito aquí y no tomado de un crate
+/// para que la secuencia nunca cambie con una versión nueva.
+fn splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Número en [0, 1) que depende solo de `x` y de la semilla global: `rand(3)` siempre da lo mismo.
+pub fn rand(seed: u64, x: f64) -> f64 {
+    let x = if x == 0.0 { 0.0 } else { x }; // -0 y 0 son la misma semilla
+    let h = splitmix(x.to_bits() ^ splitmix(seed));
+    (h >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Ruido de valor en 1D, en [0, 1): suave entre enteros y continuo.
+pub fn noise(seed: u64, x: f64) -> f64 {
+    let i = libm::floor(x);
+    let f = x - i;
+    let (a, b) = (rand(seed, i), rand(seed, i + 1.0));
+    a + (b - a) * (f * f * (3.0 - 2.0 * f))
+}
+
 /// Funciones integradas: `None` si el nombre no existe, `Err` si la aridad no cuadra.
-pub fn call(name: &str, a: &[f64]) -> Option<Result<f64, String>> {
+/// `seed` es la semilla global de `rand` y `noise`.
+pub fn call(name: &str, a: &[f64], seed: u64) -> Option<Result<f64, String>> {
     let arity = |n: usize, v: f64| {
         if a.len() == n {
             Ok(v)
@@ -69,6 +94,8 @@ pub fn call(name: &str, a: &[f64]) -> Option<Result<f64, String>> {
         "max" => arity(2, libm::fmax(x, y)),
         "clamp" => arity(3, libm::fmin(libm::fmax(x, y), z)),
         "lerp" => arity(3, x + (y - x) * z),
+        "rand" => arity(1, rand(seed, x)),
+        "noise" => arity(1, noise(seed, x)),
         _ => return None,
     })
 }
@@ -98,7 +125,7 @@ pub fn arith(op: BinOp, l: f64, r: f64) -> Option<f64> {
         BinOp::Mul => l * r,
         BinOp::Div => l / r,
         BinOp::Rem => libm::fmod(l, r),
-        BinOp::Seq | BinOp::Par => return None,
+        _ => return None,
     })
 }
 
@@ -112,7 +139,11 @@ pub fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<f64>) -> Result<f64, EvalErro
         Expr::Ident { name, span } => var(name)
             .or_else(|| constant(name))
             .ok_or_else(|| (format!("`{name}` no está definido"), *span)),
-        Expr::Neg { expr, .. } => Ok(-eval(expr, var)?),
+        Expr::Unary {
+            op: UnOp::Neg,
+            expr,
+            ..
+        } => Ok(-eval(expr, var)?),
         Expr::Binary {
             op, left, right, ..
         } => {
@@ -135,7 +166,8 @@ pub fn eval(e: &Expr, var: &dyn Fn(&str) -> Option<f64>) -> Result<f64, EvalErro
                 }
                 values.push(eval(&arg.value, var)?);
             }
-            match call(name, &values) {
+            // Las fórmulas del manifiesto usan semilla 0: el timbre no cambia con `--seed`.
+            match call(name, &values, 0) {
                 Some(r) => r.map_err(|m| (m, *span)),
                 None => Err((format!("`{name}` no es una función matemática"), *name_span)),
             }
@@ -184,6 +216,22 @@ mod tests {
         let e = parse_expr("t", "do(1)").unwrap();
         assert!(eval(&e, &|_| None).is_err());
     }
+
+    #[test]
+    fn azar_determinista() {
+        // Valores de referencia: si cambian, cambian todas las canciones que usan `rand` o `noise`.
+        assert_eq!(rand(0, 1.0), RAND_0_1);
+        assert_eq!(rand(0, 0.0), rand(0, -0.0));
+        assert_ne!(rand(0, 1.0), rand(1, 1.0));
+        assert_eq!(noise(0, 3.0), rand(0, 3.0));
+        let v = noise(0, 2.5);
+        assert!((0.0..1.0).contains(&v));
+        for i in 0..1000 {
+            assert!((0.0..1.0).contains(&rand(7, f64::from(i))));
+        }
+    }
+
+    const RAND_0_1: f64 = 0.013996059553765816;
 
     #[test]
     fn unidades_con_bpm() {

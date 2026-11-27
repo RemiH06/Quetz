@@ -1,0 +1,42 @@
+// Iteración 3: valores, control y funciones. `--seed N` cambia lo que sale de `rand`.
+val escala = [do, re, mi, sol, la]          // pentatónica de do
+val pulso = 1/8
+
+// Altura de la escala en cualquier octava: grado 5 es do una octava arriba.
+fn grado(n) {
+  val octava = floor(n / len(escala))
+  return escala[mod(n, len(escala))] + 12 * octava
+}
+
+// Recursión: un arpegio que baja hasta el grado 0.
+fn cascada(n) {
+  if (n <= 0) { return grado(0)(pulso) }
+  return grado(n)(pulso) >> cascada(n - 1)
+}
+
+@guitar
+part subida(n) {
+  for (i in 0..n) { do(200 + 50 * sin(i)).up(i) }
+}
+
+@piano
+part improvisa(compases) {
+  var nota_previa = 0
+  for (i in 0..compases * 4) {
+    val salto = floor(rand(i) * 5) - 2       // de -2 a +2 grados
+    nota_previa = clamp(nota_previa + salto, 0, 9)
+    if (rand(i + 100) < 0.2) { _(pulso) } else { grado(nota_previa)(pulso, vel: 0.5 + rand(i + 200) * 0.3) }
+  }
+}
+
+@guitar
+part caida { cascada(7).speed(2) }
+
+@bass
+part base {
+  repeat(2) { [do2 sol2](1b) [la1 mi2](1b) }
+}
+
+play subida(8)
+play caida & base
+play improvisa(2) & base

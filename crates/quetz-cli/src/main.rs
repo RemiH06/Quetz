@@ -4,26 +4,24 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use quetz_core::synth::{self, SAMPLE_RATE};
-use quetz_core::{Manifest, Score};
+use quetz_core::{Manifest, STACK_BYTES, Score};
 
 const USAGE: &str = "uso:
   quetz check <archivo.qtz>
-  quetz score <archivo.qtz> [-o <salida.json>]
-  quetz render <archivo.qtz> -o <salida.wav>";
-
-/// La evaluación es recursiva y el hilo principal de Windows solo tiene 1 MB de pila.
-const STACK_BYTES: usize = 64 << 20;
+  quetz score <archivo.qtz> [-o <salida.json>] [--seed N]
+  quetz render <archivo.qtz> -o <salida.wav> [--seed N]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // La evaluación es recursiva y el hilo principal de Windows solo tiene 1 MB de pila.
     let worker = std::thread::Builder::new()
         .stack_size(STACK_BYTES)
-        .spawn(move || run(&args))
+        .spawn(move || run(args))
         .expect("no se pudo crear el hilo de evaluación");
-    match worker
+    let result = worker
         .join()
-        .unwrap_or_else(|_| Err("error interno de quetz".into()))
-    {
+        .unwrap_or_else(|_| Err("error interno de quetz".into()));
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             eprintln!("{msg}");
@@ -32,11 +30,25 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+/// Saca `--seed N` de los argumentos; sin él, la semilla es 0.
+fn take_seed(args: &mut Vec<String>) -> Result<u64, String> {
+    let Some(i) = args.iter().position(|a| a == "--seed") else {
+        return Ok(0);
+    };
+    let value = args
+        .get(i + 1)
+        .and_then(|v| v.parse().ok())
+        .ok_or("`--seed` necesita un entero de 0 a 18446744073709551615")?;
+    args.drain(i..=i + 1);
+    Ok(value)
+}
+
+fn run(mut args: Vec<String>) -> Result<(), String> {
+    let seed = take_seed(&mut args)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["check", file] => {
-            let (_, score) = load(Path::new(file))?;
+            let (_, score) = load(Path::new(file), seed)?;
             println!(
                 "ok: {} eventos, {:.0} ms",
                 score.events.len(),
@@ -45,24 +57,19 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         ["score", file] => {
-            let (manifest, score) = load(Path::new(file))?;
+            let (manifest, score) = load(Path::new(file), seed)?;
             println!("{}", score_json(&manifest, &score));
             Ok(())
         }
         ["score", file, "-o", out] | ["score", "-o", out, file] => {
-            let (manifest, score) = load(Path::new(file))?;
-            std::fs::write(
-                out,
-                score_json(&manifest, &score)
-                    + "
-",
-            )
-            .map_err(|e| format!("no pude escribir {out}: {e}"))?;
+            let (manifest, score) = load(Path::new(file), seed)?;
+            let json = score_json(&manifest, &score) + "\n";
+            std::fs::write(out, json).map_err(|e| format!("no pude escribir {out}: {e}"))?;
             println!("{out}: {} eventos", score.events.len());
             Ok(())
         }
         ["render", file, "-o", out] | ["render", "-o", out, file] => {
-            let (manifest, score) = load(Path::new(file))?;
+            let (manifest, score) = load(Path::new(file), seed)?;
             write_wav(Path::new(out), &synth::render(&score, &manifest))?;
             println!("{out}: {:.1} s", score.length_ms / 1000.0);
             Ok(())
@@ -84,7 +91,7 @@ fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("no pude leer {}: {e}", path.display()))
 }
 
-fn load(file: &Path) -> Result<(Manifest, Score), String> {
+fn load(file: &Path, seed: u64) -> Result<(Manifest, Score), String> {
     let src = read(file)?;
     let manifest_path = find_manifest(file).ok_or_else(|| {
         format!(
@@ -94,13 +101,9 @@ fn load(file: &Path) -> Result<(Manifest, Score), String> {
     })?;
     let manifest_src = read(&manifest_path)?;
     let manifest_name = manifest_path.display().to_string();
-    quetz_core::compile(
-        &manifest_name,
-        &manifest_src,
-        &file.display().to_string(),
-        &src,
-    )
-    .map_err(|d| d.to_string())
+    let file_name = file.display().to_string();
+    quetz_core::compile(&manifest_name, &manifest_src, &file_name, &src, seed)
+        .map_err(|d| d.to_string())
 }
 
 fn score_json(manifest: &Manifest, score: &Score) -> String {

@@ -113,6 +113,7 @@ Total estimado: de 10 a 14 sesiones. El supuesto que más puede alargarlo es el 
 
 ## 10. Registro de cambios
 
+- 2026-11-27: iteración 3 cerrada. `val`, `var`, `if`/`else if`, `for`, `fn` con `return` y recursión, listas, textos, alturas como valor, `rand` y `noise` con `--seed`. Límites de RNF-02 con mensajes; fuzzing ligero sin pánicos (400 mutaciones por corrida, 6000 en una corrida larga). Las notas reciben su instrumento al tocarse (no al crearse). Snapshots de `patrones.qtz` y `lenguaje.qtz` (semilla 7) idénticos en Windows y Linux. `rand(0, 1.0)` de referencia: 0.013996059553765816.
 - 2026-11-27: iteración 2 cerrada. Acordes, `nota()`, `sing`, unidades `b` y fracciones, álgebra completa, `repeat`, `every`, partes con parámetros, selección de capa y `quetz score` con snapshot (`examples/patrones.qtz`, 45 eventos). Reglas de sintaxis nuevas en `diseno.md`: fracción pegada, `@capa` pegado, precedencia de `>>` y `&`. Tope de 64 partes anidadas y 10⁶ eventos (adelanto de RNF-02); la CLI evalúa en un hilo con 64 MB de pila.
 - 2026-11-27: iteración 1 cerrada. `melodia.qtz` da el mismo WAV en Windows y Linux (SHA-256 `8f6d1f76…`). Se adelantaron piezas baratas: capas, herencia de instrumento, `vel:`, unidad `s` y toda la matemática de §8 salvo `rand` y `noise`. Por decisión de implementación, `env` es opcional con valor por omisión `{ a = 5, d = 0, s = 1, r = 50 }`.
 - 2026-11-27: versión inicial. Se fijan la parte sin instrumento como error, `every` con duración exacta, `play` obligatorio y la normalización al pico.

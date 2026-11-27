@@ -3,6 +3,7 @@
   "name": "demo",
   "bpm": 120.0,
   "length_ms": 19125.0,
+  "seed": 0,
   "instruments": [
     {
       "name": "bass",

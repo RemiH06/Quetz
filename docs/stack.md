@@ -76,7 +76,7 @@ wsl -d Debian -- sha256sum /tmp/m.wav   # debe coincidir con el de Windows
 wsl -d Debian -- ./target/x86_64-unknown-linux-musl/debug/deps/quetz_core-<hash>
 ```
 
-En Linux falla `sin_matematicas_de_plataforma`, y es esperado: es un lint que lee `src/` desde la ruta de Windows fijada al compilar. La que cuenta es `melodia_determinista`.
+Se corre con `--skip sin_matematicas`: ese lint lee `src/` desde la ruta de Windows fijada al compilar. Las que cuentan son `melodia_determinista` y los snapshots de partitura, que van incrustados en el binario.
 
 ## Herramientas disponibles (verificado el 2026-11-27)
 

@@ -88,7 +88,7 @@ mod tests {
     const TOML: &str = "[instruments.s]\ncolor = \"#E4572E\"\nwave = \"sin(x)\"\nenv = { a = 0, d = 0, s = 1, r = 0 }\n";
 
     fn pcm(src: &str) -> Vec<i16> {
-        let (m, s) = compile("quetz.toml", TOML, "t.qtz", src).unwrap();
+        let (m, s) = compile("quetz.toml", TOML, "t.qtz", src, 0).unwrap();
         render(&s, &m)
     }
 

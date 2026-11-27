@@ -1,0 +1,351 @@
+{
+  "version": 0,
+  "name": "demo",
+  "bpm": 120.0,
+  "length_ms": 5627.686637512112,
+  "seed": 7,
+  "instruments": [
+    {
+      "name": "bass",
+      "color": "#6A4C93",
+      "wave": "sign(sin(x)) * 0.6 + sin(x) * 0.4",
+      "env": {
+        "a": 3.0,
+        "d": 80.0,
+        "s": 0.8,
+        "r": 120.0
+      }
+    },
+    {
+      "name": "guitar",
+      "color": "#E4572E",
+      "wave": "sin(x) + 0.4*sin(2*x) + 0.2*sin(3*x)",
+      "env": {
+        "a": 5.0,
+        "d": 120.0,
+        "s": 0.6,
+        "r": 300.0
+      }
+    },
+    {
+      "name": "metal_drum",
+      "color": "#2E86AB",
+      "sample": "samples/kick.wav",
+      "env": {
+        "a": 5.0,
+        "d": 0.0,
+        "s": 1.0,
+        "r": 50.0
+      }
+    },
+    {
+      "name": "piano",
+      "color": "#F3C969",
+      "wave": "sin(x) * exp(-0.5*x)",
+      "env": {
+        "a": 2.0,
+        "d": 400.0,
+        "s": 0.3,
+        "r": 600.0
+      }
+    }
+  ],
+  "events": [
+    {
+      "start_ms": 0.0,
+      "dur_ms": 200.0,
+      "midi": 60,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 200.0,
+      "dur_ms": 242.0735492403948,
+      "midi": 61,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 442.0735492403948,
+      "dur_ms": 245.4648713412841,
+      "midi": 62,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 687.5384205816789,
+      "dur_ms": 207.05600040299336,
+      "midi": 63,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 894.5944209846723,
+      "dur_ms": 162.1598752346036,
+      "midi": 64,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1056.7542962192758,
+      "dur_ms": 152.05378626684308,
+      "midi": 65,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1208.808082486119,
+      "dur_ms": 186.0292250900537,
+      "midi": 66,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1394.8373075761726,
+      "dur_ms": 232.84932993593947,
+      "midi": 67,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1627.6866375121122,
+      "dur_ms": 125.0,
+      "midi": 76,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1627.6866375121122,
+      "dur_ms": 500.0,
+      "midi": 36,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 1627.6866375121122,
+      "dur_ms": 500.0,
+      "midi": 43,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 1752.6866375121122,
+      "dur_ms": 125.0,
+      "midi": 74,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 1877.6866375121122,
+      "dur_ms": 125.0,
+      "midi": 72,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2002.6866375121122,
+      "dur_ms": 125.0,
+      "midi": 69,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2127.686637512112,
+      "dur_ms": 125.0,
+      "midi": 67,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 33,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 2127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 40,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 2252.686637512112,
+      "dur_ms": 125.0,
+      "midi": 64,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2377.686637512112,
+      "dur_ms": 125.0,
+      "midi": 62,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2502.686637512112,
+      "dur_ms": 125.0,
+      "midi": 60,
+      "vel": 0.8,
+      "instrument": "guitar",
+      "color": "#E4572E"
+    },
+    {
+      "start_ms": 2627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 36,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 2627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 43,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 3127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 33,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 3127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 40,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 3627.686637512112,
+      "dur_ms": 250.0,
+      "midi": 62,
+      "vel": 0.6452018205155644,
+      "instrument": "piano",
+      "color": "#F3C969"
+    },
+    {
+      "start_ms": 3627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 36,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 3627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 43,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 4127.686637512112,
+      "dur_ms": 250.0,
+      "midi": 60,
+      "vel": 0.6167801206673855,
+      "instrument": "piano",
+      "color": "#F3C969"
+    },
+    {
+      "start_ms": 4127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 33,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 4127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 40,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 4377.686637512112,
+      "dur_ms": 250.0,
+      "midi": 60,
+      "vel": 0.596757088834934,
+      "instrument": "piano",
+      "color": "#F3C969"
+    },
+    {
+      "start_ms": 4627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 36,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 4627.686637512112,
+      "dur_ms": 500.0,
+      "midi": 43,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 5127.686637512112,
+      "dur_ms": 250.0,
+      "midi": 60,
+      "vel": 0.5917632270041642,
+      "instrument": "piano",
+      "color": "#F3C969"
+    },
+    {
+      "start_ms": 5127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 33,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 5127.686637512112,
+      "dur_ms": 500.0,
+      "midi": 40,
+      "vel": 0.8,
+      "instrument": "bass",
+      "color": "#6A4C93"
+    },
+    {
+      "start_ms": 5377.686637512112,
+      "dur_ms": 250.0,
+      "midi": 60,
+      "vel": 0.7160550469791432,
+      "instrument": "piano",
+      "color": "#F3C969"
+    }
+  ]
+}

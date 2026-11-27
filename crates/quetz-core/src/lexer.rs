@@ -6,6 +6,8 @@ pub enum Tok {
     /// Número con su unidad pegada (`500ms`, `10s`, `2b`), si la trae. Una fracción pegada
     /// (`1/8`) llega con unidad `/` y su valor ya dividido.
     Num(f64, Option<String>),
+    /// Texto entre comillas, ya sin escapes.
+    Str(String),
     LParen,
     RParen,
     LBrace,
@@ -20,8 +22,19 @@ pub enum Tok {
     /// `@` pegado a lo anterior (`riff@piano`): selección de capa.
     AtGlued,
     Dot,
+    DotDot,
     Shr,
     Amp,
+    AndAnd,
+    OrOr,
+    Bang,
+    Assign,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
     Plus,
     Minus,
     Star,
@@ -45,7 +58,43 @@ pub fn lex(file: &str, src: &str) -> Result<Vec<(Tok, Span)>, Diagnostic> {
             i = src[i..].find('\n').map_or(bytes.len(), |n| i + n);
             continue;
         }
-        let tok = if c.is_ascii_digit() {
+        let tok = if c == b'"' {
+            let mut text = String::new();
+            i += 1;
+            loop {
+                let Some(ch) = src[i..].chars().next() else {
+                    return Err(Diagnostic::new(
+                        file,
+                        src,
+                        Span::new(start, i),
+                        "falta `\"` para cerrar el texto",
+                    ));
+                };
+                i += ch.len_utf8();
+                match ch {
+                    '"' => break,
+                    '\\' => {
+                        let esc = src[i..].chars().next();
+                        i += esc.map_or(0, char::len_utf8);
+                        match esc {
+                            Some('n') => text.push('\n'),
+                            Some(e @ ('"' | '\\')) => text.push(e),
+                            _ => {
+                                let span = Span::new(start, i);
+                                let msg = r#"escape inválido: usa `\n`, `\"` o `\\`"#;
+                                return Err(Diagnostic::new(file, src, span, msg));
+                            }
+                        }
+                    }
+                    '\n' => {
+                        let msg = "el texto no puede cruzar líneas";
+                        return Err(Diagnostic::new(file, src, Span::new(start, i), msg));
+                    }
+                    c => text.push(c),
+                }
+            }
+            Tok::Str(text)
+        } else if c.is_ascii_digit() {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
                 i += 1;
             }
@@ -108,12 +157,44 @@ pub fn lex(file: &str, src: &str) -> Result<Vec<(Tok, Span)>, Diagnostic> {
                 b'@' => Tok::At,
                 b'[' => Tok::LBracket,
                 b']' => Tok::RBracket,
+                b'.' if bytes.get(i) == Some(&b'.') => {
+                    i += 1;
+                    Tok::DotDot
+                }
                 b'.' => Tok::Dot,
+                b'&' if bytes.get(i) == Some(&b'&') => {
+                    i += 1;
+                    Tok::AndAnd
+                }
                 b'&' => Tok::Amp,
+                b'|' if bytes.get(i) == Some(&b'|') => {
+                    i += 1;
+                    Tok::OrOr
+                }
                 b'>' if bytes.get(i) == Some(&b'>') => {
                     i += 1;
                     Tok::Shr
                 }
+                b'>' if bytes.get(i) == Some(&b'=') => {
+                    i += 1;
+                    Tok::Ge
+                }
+                b'>' => Tok::Gt,
+                b'<' if bytes.get(i) == Some(&b'=') => {
+                    i += 1;
+                    Tok::Le
+                }
+                b'<' => Tok::Lt,
+                b'=' if bytes.get(i) == Some(&b'=') => {
+                    i += 1;
+                    Tok::Eq
+                }
+                b'=' => Tok::Assign,
+                b'!' if bytes.get(i) == Some(&b'=') => {
+                    i += 1;
+                    Tok::Ne
+                }
+                b'!' => Tok::Bang,
                 b'+' => Tok::Plus,
                 b'-' => Tok::Minus,
                 b'*' => Tok::Star,
@@ -183,6 +264,33 @@ mod tests {
             ]
         );
         assert!(lex("t", "1/0").is_err());
+    }
+
+    #[test]
+    fn texto_comparaciones_y_rangos() {
+        assert_eq!(
+            kinds(r#""a\"b" 0..n == != <= >= < > = && || ! >>"#),
+            vec![
+                Tok::Str("a\"b".into()),
+                Tok::Num(0.0, None),
+                Tok::DotDot,
+                Tok::Ident("n".into()),
+                Tok::Eq,
+                Tok::Ne,
+                Tok::Le,
+                Tok::Ge,
+                Tok::Lt,
+                Tok::Gt,
+                Tok::Assign,
+                Tok::AndAnd,
+                Tok::OrOr,
+                Tok::Bang,
+                Tok::Shr,
+                Tok::Eof
+            ]
+        );
+        assert!(lex("t", "\"sin cerrar").is_err());
+        assert!(lex("t", r#""\q""#).is_err());
     }
 
     #[test]

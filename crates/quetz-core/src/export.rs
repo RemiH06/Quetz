@@ -13,6 +13,7 @@ pub struct Export<'a> {
     pub name: Option<&'a str>,
     pub bpm: Option<f64>,
     pub length_ms: f64,
+    pub seed: u64,
     /// Todos los del manifiesto, en orden alfabético, aunque no suenen: el editor necesita sus colores.
     pub instruments: Vec<ExportInstrument<'a>>,
     pub events: Vec<ExportEvent<'a>>,
@@ -45,6 +46,7 @@ pub fn export<'a>(manifest: &'a Manifest, score: &'a Score) -> Export<'a> {
         name: manifest.name.as_deref(),
         bpm: manifest.bpm,
         length_ms: score.length_ms,
+        seed: score.seed,
         instruments: manifest
             .instruments
             .values()
@@ -81,17 +83,18 @@ pub fn export<'a>(manifest: &'a Manifest, score: &'a Score) -> Export<'a> {
 mod tests {
     use super::*;
 
-    /// Compara con `tests/snapshots/<nombre>.json`. Con `QUETZ_UPDATE=1` reescribe el archivo;
-    /// el cambio se revisa en el diff de git antes del commit.
-    fn snapshot(name: &str, actual: &str) {
-        let path = format!("{}/tests/snapshots/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    /// Compara con `tests/snapshots/<nombre>.json`, incrustado al compilar para que la prueba
+    /// también corra en un binario cruzado (Linux, WASM). Con `QUETZ_UPDATE=1` reescribe el
+    /// archivo; el cambio se revisa en el diff de git antes del commit.
+    fn snapshot(name: &str, expected: &str, src: &str, seed: u64) {
+        let toml = include_str!("../../../examples/quetz.toml");
+        let (m, s) = crate::compile("quetz.toml", toml, name, src, seed).unwrap();
+        let actual = serde_json::to_string_pretty(&export(&m, &s)).unwrap() + "\n";
         if std::env::var_os("QUETZ_UPDATE").is_some() {
-            std::fs::create_dir_all(std::path::Path::new(&path).parent().unwrap()).unwrap();
-            std::fs::write(&path, actual).unwrap();
+            let path = format!("{}/tests/snapshots/{name}.json", env!("CARGO_MANIFEST_DIR"));
+            std::fs::write(&path, &actual).unwrap();
             return;
         }
-        let expected = std::fs::read_to_string(&path)
-            .unwrap_or_else(|_| panic!("falta {path}; córrelo una vez con QUETZ_UPDATE=1"));
         assert_eq!(
             expected.replace("\r\n", "\n"),
             actual,
@@ -101,10 +104,22 @@ mod tests {
 
     #[test]
     fn partitura_de_patrones() {
-        let toml = include_str!("../../../examples/quetz.toml");
-        let src = include_str!("../../../examples/patrones.qtz");
-        let (m, s) = crate::compile("quetz.toml", toml, "patrones.qtz", src).unwrap();
-        let json = serde_json::to_string_pretty(&export(&m, &s)).unwrap() + "\n";
-        snapshot("patrones", &json);
+        snapshot(
+            "patrones",
+            include_str!("../tests/snapshots/patrones.json"),
+            include_str!("../../../examples/patrones.qtz"),
+            0,
+        );
+    }
+
+    /// Cubre `sin`, `rand` y `floor` dentro del evaluador: si una plataforma redondea distinto, falla aquí.
+    #[test]
+    fn partitura_de_lenguaje_con_semilla() {
+        snapshot(
+            "lenguaje",
+            include_str!("../tests/snapshots/lenguaje.json"),
+            include_str!("../../../examples/lenguaje.qtz"),
+            7,
+        );
     }
 }
