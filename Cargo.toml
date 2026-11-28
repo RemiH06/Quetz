@@ -5,7 +5,8 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
+rust-version = "1.88"
 
 # Las pruebas de límites recorren 10 millones de pasos; en debug sin optimizar tardan demasiado.
 # También comprueba que el hash del WAV no depende del nivel de optimización.
