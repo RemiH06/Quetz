@@ -27,6 +27,9 @@ pub struct ExportInstrument<'a> {
     pub wave: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample: Option<&'a str>,
+    /// Altura MIDI en la que el sample suena sin transponer; solo con `sample`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root: Option<i32>,
     pub env: Env,
 }
 
@@ -58,7 +61,11 @@ pub fn export<'a>(manifest: &'a Manifest, score: &'a Score) -> Export<'a> {
                     Timbre::Sample { .. } => None,
                 },
                 sample: match &i.timbre {
-                    Timbre::Sample { path } => Some(path),
+                    Timbre::Sample { path, .. } => Some(path),
+                    Timbre::Wave { .. } => None,
+                },
+                root: match &i.timbre {
+                    Timbre::Sample { root, .. } => Some(*root),
                     Timbre::Wave { .. } => None,
                 },
                 env: i.env,

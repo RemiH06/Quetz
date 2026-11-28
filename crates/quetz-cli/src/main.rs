@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use quetz_core::synth::{self, SAMPLE_RATE};
+use quetz_core::synth;
 use quetz_core::{Manifest, STACK_BYTES, Score};
 
 const USAGE: &str = "uso:
@@ -87,23 +87,50 @@ fn find_manifest(file: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn read(path: &Path) -> Result<String, String> {
+fn read_text(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("no pude leer {}: {e}", path.display()))
 }
 
+/// Ruta de `file` relativa a `root`, con `/`, como la espera `quetz-core`.
+fn relative(root: &Path, file: &Path) -> Option<String> {
+    let rel = std::path::absolute(file)
+        .ok()?
+        .strip_prefix(root)
+        .ok()?
+        .to_path_buf();
+    let parts: Vec<_> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    Some(parts.join("/"))
+}
+
 fn load(file: &Path, seed: u64) -> Result<(Manifest, Score), String> {
-    let src = read(file)?;
     let manifest_path = find_manifest(file).ok_or_else(|| {
         format!(
             "no encontré quetz.toml junto a {} ni en carpetas superiores",
             file.display()
         )
     })?;
-    let manifest_src = read(&manifest_path)?;
-    let manifest_name = manifest_path.display().to_string();
-    let file_name = file.display().to_string();
-    quetz_core::compile(&manifest_name, &manifest_src, &file_name, &src, seed)
-        .map_err(|d| d.to_string())
+    let root = manifest_path
+        .parent()
+        .expect("quetz.toml está en una carpeta")
+        .to_path_buf();
+    let manifest_src = read_text(&manifest_path)?;
+    let main = relative(&root, file)
+        .ok_or_else(|| format!("no pude ubicar {} dentro del proyecto", file.display()))?;
+    // Los errores citan las rutas como las escribió el usuario: `examples/demo.qtz`, no `demo.qtz`.
+    let shown = file.display().to_string().replace('\\', "/");
+    let display_prefix = shown.strip_suffix(main.as_str()).unwrap_or("").to_string();
+    let read = |rel: &str| std::fs::read(root.join(rel)).map_err(|e| e.to_string());
+    let project = quetz_core::Project {
+        manifest_src: &manifest_src,
+        main: &main,
+        seed,
+        display_prefix: &display_prefix,
+        read: &read,
+    };
+    quetz_core::compile_project(&project).map_err(|d| d.to_string())
 }
 
 fn score_json(manifest: &Manifest, score: &Score) -> String {
@@ -112,16 +139,6 @@ fn score_json(manifest: &Manifest, score: &Score) -> String {
 }
 
 fn write_wav(path: &Path, pcm: &[i16]) -> Result<(), String> {
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: SAMPLE_RATE,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-    let fail = |e: hound::Error| format!("no pude escribir {}: {e}", path.display());
-    let mut w = hound::WavWriter::create(path, spec).map_err(fail)?;
-    for s in pcm {
-        w.write_sample(*s).map_err(fail)?;
-    }
-    w.finalize().map_err(fail)
+    std::fs::write(path, synth::encode_wav(pcm))
+        .map_err(|e| format!("no pude escribir {}: {e}", path.display()))
 }

@@ -126,7 +126,6 @@ dependencies = [
 name = "quetz-cli"
 version = "0.1.0"
 dependencies = [
- "hound",
  "quetz-core",
  "serde_json",
 ]
@@ -135,6 +134,7 @@ dependencies = [
 name = "quetz-core"
 version = "0.1.0"
 dependencies = [
+ "hound",
  "libm",
  "serde",
  "serde_json",

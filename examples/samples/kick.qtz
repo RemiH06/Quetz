@@ -1,0 +1,5 @@
+// Bombo: un la1 (55 Hz) que se apaga en 240 ms, con un golpe agudo muy corto encima.
+@kick
+part golpe { la1(250) & la3(15, vel: 0.3) }
+
+play golpe

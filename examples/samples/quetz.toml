@@ -1,0 +1,9 @@
+# Proyecto aparte que genera los samples del ejemplo con el propio Quetz:
+#   quetz render examples/samples/kick.qtz -o examples/samples/kick.wav
+[project]
+name = "samples"
+
+[instruments.kick]
+color = "#2E86AB"
+wave  = "sin(x) + 0.2*sin(2*x)"
+env   = { a = 1, d = 240, s = 0, r = 0 }

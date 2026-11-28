@@ -15,6 +15,7 @@ env   = { a = 2, d = 400, s = 0.3, r = 600 }
 [instruments.metal_drum]
 color  = "#2E86AB"
 sample = "samples/kick.wav"
+root   = "la1"                    # el bombo se grabó en la1; do2 lo sube 3 semitonos
 
 [instruments.bass]
 color = "#6A4C93"

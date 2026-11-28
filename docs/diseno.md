@@ -35,6 +35,7 @@ sample = "samples/kick.wav"       # alternativa a wave
 Reglas:
 - `color` se repite → error de compilación que nombra ambos instrumentos.
 - Un instrumento tiene `wave` o `sample`, no los dos.
+- `sample` es un WAV PCM (entero de 8 a 32 bits o float de 32, mono o estéreo) con ruta relativa a `quetz.toml`. `root` (opcional, `do4` por omisión) es la nota en la que suena sin transponer; las demás notas lo remuestrean, así que una octava arriba dura la mitad. Solo se carga si el instrumento suena.
 - Las fórmulas de `wave` usan las mismas funciones matemáticas que el lenguaje (§8).
 - Los nombres de instrumento son identificadores: letras, dígitos y `_`, sin empezar con dígito.
 
@@ -179,6 +180,14 @@ part riff = samp.riff@bass  // ritmo y alturas de samples.qtz, timbre de metal_d
 ```
 
 Al tomar una capa de otro módulo se conservan sus tiempos; solo cambia el instrumento. Para alterar los tiempos se usa el álgebra (`.speed`, `.at`).
+
+Reglas:
+
+- `import nombre` busca `nombre.qtz` en la carpeta del archivo que importa. Sin `as`, el alias es el nombre.
+- `alias.parte`, `alias.parte(args)`, `alias.parte@capa`, `alias.funcion(args)` y `alias.val` dan acceso a lo que define el módulo.
+- Los `play` de un módulo importado no suenan; solo los del archivo principal.
+- Un `import` circular es error y el mensaje muestra la cadena completa. Un módulo importado por dos archivos se carga una sola vez.
+- `part x = expr` necesita decorador, y ese instrumento reemplaza el de todo lo que suena dentro, aunque ya tuviera uno. Una parte normal solo llena el instrumento que falta.
 
 ## 10. Canción
 

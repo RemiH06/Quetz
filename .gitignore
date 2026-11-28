@@ -3,3 +3,5 @@ steps.md
 plan.md
 /target/
 *.wav
+# Sample del ejemplo, generado con examples/samples/kick.qtz
+!examples/samples/kick.wav

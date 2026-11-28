@@ -159,6 +159,17 @@ pub struct Part {
     pub instrument: Option<(String, Span)>,
     pub params: Vec<(String, Span)>,
     pub body: Vec<Stmt>,
+    /// `part riff = expr`: el decorador reemplaza el instrumento de todo lo que suena, aunque
+    /// ya tuviera uno (§9: se conservan los tiempos, cambia el timbre).
+    pub reassign: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Import {
+    /// Nombre del módulo sin `.qtz`, relativo a la carpeta del archivo que importa.
+    pub module: String,
+    pub alias: String,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +182,7 @@ pub struct Func {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Program {
+    pub imports: Vec<Import>,
     pub parts: Vec<Part>,
     pub fns: Vec<Func>,
     /// `val` del nivel superior, en orden; se evalúan antes que los `play`.
@@ -206,7 +218,12 @@ struct Parser<'a> {
 }
 
 pub fn parse_program(file: &str, src: &str) -> Result<Program, Diagnostic> {
-    let mut p = Parser::new(file, src)?;
+    parse_module(file, src, 0)
+}
+
+/// Parsea el módulo número `id` de un proyecto; sus rangos llevan ese número.
+pub fn parse_module(file: &str, src: &str, id: usize) -> Result<Program, Diagnostic> {
+    let mut p = Parser::new(file, src, id)?;
     let mut prog = Program::default();
     loop {
         match p.peek().clone() {
@@ -243,21 +260,53 @@ pub fn parse_program(file: &str, src: &str) -> Result<Program, Diagnostic> {
                     });
                 }
                 "val" => prog.globals.push(p.stmt()?),
+                "import" => {
+                    let start = p.span();
+                    p.pos += 1;
+                    let (module, _) =
+                        p.ident("el nombre del módulo, como `import samples as samp`")?;
+                    // La extensión es opcional: `import samples.qtz as samp`.
+                    if *p.peek() == Tok::Dot
+                        && matches!(&p.toks[p.pos + 1].0, Tok::Ident(e) if e == "qtz")
+                    {
+                        p.pos += 2;
+                    }
+                    let alias = if p.at_keyword("as") {
+                        p.pos += 1;
+                        p.ident("el alias después de `as`")?.0
+                    } else {
+                        module.clone()
+                    };
+                    let span = start.to(p.prev_span());
+                    prog.imports.push(Import {
+                        module,
+                        alias,
+                        span,
+                    });
+                }
                 "var" => {
                     return Err(p.error(
                         "en el nivel superior solo va `val`; `var` va dentro de partes y funciones",
                     ));
                 }
-                _ => return Err(p.error("esperaba `part`, `play`, `fn`, `val` o `@instrumento`")),
+                _ => {
+                    return Err(
+                        p.error("esperaba `part`, `play`, `fn`, `val`, `import` o `@instrumento`")
+                    );
+                }
             },
-            _ => return Err(p.error("esperaba `part`, `play`, `fn`, `val` o `@instrumento`")),
+            _ => {
+                return Err(
+                    p.error("esperaba `part`, `play`, `fn`, `val`, `import` o `@instrumento`")
+                );
+            }
         }
     }
 }
 
 /// Parsea una expresión suelta, como la fórmula `wave` del manifiesto.
 pub fn parse_expr(file: &str, src: &str) -> Result<Expr, Diagnostic> {
-    let mut p = Parser::new(file, src)?;
+    let mut p = Parser::new(file, src, 0)?;
     let e = p.expr(0)?;
     if *p.peek() != Tok::Eof {
         return Err(p.error("sobra texto después de la expresión"));
@@ -266,11 +315,14 @@ pub fn parse_expr(file: &str, src: &str) -> Result<Expr, Diagnostic> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(file: &'a str, src: &'a str) -> Result<Self, Diagnostic> {
+    fn new(file: &'a str, src: &'a str, id: usize) -> Result<Self, Diagnostic> {
         Ok(Parser {
             file,
             src,
-            toks: lex(file, src)?,
+            toks: lex(file, src)?
+                .into_iter()
+                .map(|(t, s)| (t, s.in_file(id)))
+                .collect(),
             pos: 0,
         })
     }
@@ -339,13 +391,20 @@ impl<'a> Parser<'a> {
     fn part(&mut self, instrument: Option<(String, Span)>) -> Result<Part, Diagnostic> {
         let (name, name_span) = self.ident("el nombre de la parte")?;
         let params = self.params()?;
-        let body = self.block("la parte")?;
+        let reassign = *self.peek() == Tok::Assign;
+        let body = if reassign {
+            self.pos += 1;
+            vec![Stmt::Expr(self.expr(0)?)]
+        } else {
+            self.block("la parte")?
+        };
         Ok(Part {
             name,
             name_span,
             instrument,
             params,
             body,
+            reassign,
         })
     }
 
@@ -429,7 +488,7 @@ impl<'a> Parser<'a> {
                     span,
                 })
             }
-            "part" | "play" | "fn" => {
+            "part" | "play" | "fn" | "import" => {
                 Err(self.error(&format!("`{k}` solo va en el nivel superior")))
             }
             _ if self.toks[self.pos + 1].0 == Tok::Assign => {
@@ -805,6 +864,25 @@ mod tests {
                 .message
                 .contains("nivel superior")
         );
+    }
+
+    #[test]
+    fn import_y_parte_reasignada() {
+        let src =
+            "import samples as samp\nimport extra.qtz\n@metal_drum\npart riff = samp.riff@bass";
+        let p = parse_module("demo.qtz", src, 3).unwrap();
+        let i: Vec<_> = p
+            .imports
+            .iter()
+            .map(|i| (i.module.as_str(), i.alias.as_str()))
+            .collect();
+        assert_eq!(i, vec![("samples", "samp"), ("extra", "extra")]);
+        assert!(p.parts[0].reassign);
+        let Stmt::Expr(Expr::Layer { target, .. }) = &p.parts[0].body[0] else {
+            panic!()
+        };
+        assert!(matches!(**target, Expr::Method { ref name, args: None, .. } if name == "riff"));
+        assert_eq!(p.imports[0].span.file, 3);
     }
 
     #[test]

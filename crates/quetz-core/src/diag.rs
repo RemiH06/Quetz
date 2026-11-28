@@ -1,19 +1,32 @@
 use std::fmt;
 
-/// Rango de bytes dentro de un archivo fuente.
+/// Rango de bytes dentro de un archivo fuente. `file` numera los módulos de un proyecto
+/// (0 es el archivo principal) para que un error en un `import` cite su propio archivo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub start: usize,
     pub end: usize,
+    pub file: usize,
 }
 
 impl Span {
     pub fn new(start: usize, end: usize) -> Self {
-        Span { start, end }
+        Span {
+            start,
+            end,
+            file: 0,
+        }
+    }
+
+    pub fn in_file(self, file: usize) -> Span {
+        Span { file, ..self }
     }
 
     pub fn to(self, other: Span) -> Span {
-        Span::new(self.start, other.end)
+        Span {
+            end: other.end,
+            ..self
+        }
     }
 }
 

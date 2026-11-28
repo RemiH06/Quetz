@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use toml::Spanned;
 
 use crate::diag::{Diagnostic, Span};
+use crate::eval::note_midi;
 use crate::math::{self, TAU};
 use crate::parser::parse_expr;
 
@@ -32,13 +33,22 @@ pub const DEFAULT_ENV: Env = Env {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Timbre {
     /// Fórmula y un periodo muestreado en `TABLE_SIZE` puntos de `x ∈ [0, tau)`.
-    Wave {
-        formula: String,
-        table: Vec<f64>,
-    },
+    Wave { formula: String, table: Vec<f64> },
+    /// Ruta relativa a `quetz.toml`. `data` se llena al compilar, solo si el instrumento suena.
     Sample {
         path: String,
+        path_span: Span,
+        /// Altura MIDI en la que el sample suena tal cual se grabó (`root`, `do4` por omisión).
+        root: i32,
+        data: Option<SampleData>,
     },
+}
+
+/// Un sample decodificado: mono, en [-1, 1], a su frecuencia de muestreo original.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SampleData {
+    pub rate: u32,
+    pub frames: Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -77,6 +87,7 @@ struct RawInstrument {
     color: Spanned<String>,
     wave: Option<Spanned<String>>,
     sample: Option<Spanned<String>>,
+    root: Option<Spanned<String>>,
     env: Option<Spanned<Env>>,
 }
 
@@ -144,6 +155,12 @@ pub fn parse(file: &str, src: &str) -> Result<Manifest, Diagnostic> {
         }
         colors.insert(key.clone(), inst_name.clone());
 
+        if let (Some(r), None) = (&raw.root, &raw.sample) {
+            return Err(err(
+                span_of(r),
+                format!("`root` solo va con `sample`, y `{inst_name}` no tiene"),
+            ));
+        }
         let timbre = match (raw.wave, raw.sample) {
             (Some(w), None) => {
                 // shortcut: asume una cadena básica sin escapes (comillas + 1); basta para fórmulas.
@@ -168,9 +185,23 @@ pub fn parse(file: &str, src: &str) -> Result<Manifest, Diagnostic> {
                 }
                 Timbre::Wave { formula, table }
             }
-            (None, Some(s)) => Timbre::Sample {
-                path: s.into_inner(),
-            },
+            (None, Some(s)) => {
+                let root = match &raw.root {
+                    None => 60,
+                    Some(r) => note_midi(r.get_ref()).ok_or_else(|| {
+                        err(
+                            span_of(r),
+                            format!("`root` es una nota como \"do4\", no \"{}\"", r.get_ref()),
+                        )
+                    })?,
+                };
+                Timbre::Sample {
+                    path_span: span_of(&s),
+                    path: s.into_inner(),
+                    root,
+                    data: None,
+                }
+            }
             (Some(_), Some(_)) => {
                 return Err(err(
                     whole,
@@ -276,12 +307,29 @@ mod tests {
 
     #[test]
     fn error_de_sintaxis_en_formula() {
-        let src = "[instruments.a]
-color = \"#ff0000\"
-wave = \"sin(x\"
-";
+        let src = "[instruments.a]\ncolor = \"#ff0000\"\nwave = \"sin(x\"\n";
         let e = parse("quetz.toml", src).unwrap_err();
         assert_eq!((e.line, e.col), (3, 14));
+    }
+
+    #[test]
+    fn raiz_de_sample() {
+        let src = "[instruments.k]\ncolor = \"#ff0000\"\nsample = \"k.wav\"\nroot = \"do2\"\n";
+        let m = parse("q", src).unwrap();
+        assert!(matches!(
+            m.instruments["k"].timbre,
+            Timbre::Sample { root: 36, .. }
+        ));
+        let mala = src.replace("do2", "zz");
+        assert!(parse("q", &mala).unwrap_err().message.contains("`root`"));
+        let sin_sample =
+            "[instruments.a]\ncolor = \"#ff0000\"\nwave = \"sin(x)\"\nroot = \"do2\"\n";
+        assert!(
+            parse("q", sin_sample)
+                .unwrap_err()
+                .message
+                .contains("solo va con `sample`")
+        );
     }
 
     #[test]

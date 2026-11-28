@@ -3,12 +3,12 @@
 //! Las notas nacen sin instrumento; lo reciben al tocarse dentro de una parte decorada. Así un
 //! `val motivo = la(5000)` del nivel superior suena con el instrumento de la parte que lo toca.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::diag::{Diagnostic, Span};
-use crate::manifest::{Manifest, Timbre};
+use crate::manifest::Manifest;
 use crate::math;
 use crate::parser::{Arg, BinOp, Expr, Func, Program, Stmt, UnOp};
 
@@ -54,7 +54,7 @@ struct PEvent {
     /// La nota en el código, para los errores.
     origin: Span,
     /// La parte sin decorador más interna que la tocó, para el error de "sin instrumento".
-    owner: Option<usize>,
+    owner: Option<(usize, usize)>,
 }
 
 /// Un patrón con tiempos relativos a su propio inicio.
@@ -148,6 +148,8 @@ struct Slot {
 /// Variables visibles: las globales (`val` del nivel superior) y los ámbitos locales anidados.
 /// Una parte o `fn` empieza un `Env` nuevo: no ve las variables de quien la llama.
 struct Env<'g> {
+    /// Módulo cuyos `val` globales se ven aquí.
+    module: usize,
     globals: &'g BTreeMap<String, Value>,
     scopes: Vec<BTreeMap<String, Slot>>,
     depth: usize,
@@ -170,19 +172,37 @@ enum Mode {
     Fn,
 }
 
-struct Eval<'a> {
+/// Un archivo `.qtz` ya parseado. El índice en la lista es su número de archivo (`Span::file`);
+/// el 0 es el principal, el único cuyos `play` suenan.
+pub struct Source {
+    pub file: String,
+    pub src: String,
+    pub program: Program,
+    /// Alias de `import` → número del módulo importado.
+    pub imports: BTreeMap<String, usize>,
+}
+
+struct Module<'a> {
     file: &'a str,
     src: &'a str,
-    manifest: &'a Manifest,
-    instruments: Vec<&'a str>,
     program: &'a Program,
+    imports: &'a BTreeMap<String, usize>,
     /// Nombre → índices en `program.parts` (las capas).
     parts: BTreeMap<&'a str, Vec<usize>>,
     fns: BTreeMap<&'a str, &'a Func>,
+    /// Sus `val` globales; se evalúan antes que los del módulo que lo importa.
+    globals: OnceCell<BTreeMap<String, Value>>,
+}
+
+struct Eval<'a> {
+    modules: Vec<Module<'a>>,
+    manifest: &'a Manifest,
+    instruments: Vec<&'a str>,
     seed: u64,
     steps: Cell<u64>,
 }
 
+/// Evalúa un programa de un solo archivo, sin `import`.
 pub fn evaluate(
     file: &str,
     src: &str,
@@ -190,83 +210,62 @@ pub fn evaluate(
     manifest: &Manifest,
     seed: u64,
 ) -> Result<Score, Diagnostic> {
+    let source = Source {
+        file: file.to_string(),
+        src: src.to_string(),
+        program: program.clone(),
+        imports: BTreeMap::new(),
+    };
+    evaluate_modules(std::slice::from_ref(&source), manifest, seed)
+}
+
+/// Evalúa un proyecto: `sources[0]` es el archivo principal y el resto, sus módulos.
+pub fn evaluate_modules(
+    sources: &[Source],
+    manifest: &Manifest,
+    seed: u64,
+) -> Result<Score, Diagnostic> {
     let mut ev = Eval {
-        file,
-        src,
+        modules: sources
+            .iter()
+            .map(|s| Module {
+                file: &s.file,
+                src: &s.src,
+                program: &s.program,
+                imports: &s.imports,
+                parts: BTreeMap::new(),
+                fns: BTreeMap::new(),
+                globals: OnceCell::new(),
+            })
+            .collect(),
         manifest,
         instruments: manifest.instruments.keys().map(String::as_str).collect(),
-        program,
-        parts: BTreeMap::new(),
-        fns: BTreeMap::new(),
         seed,
         steps: Cell::new(0),
     };
-    for (idx, part) in program.parts.iter().enumerate() {
-        ev.check_name(&part.name, part.name_span, "la parte")?;
-        ev.check_params(&part.params)?;
-        if let Some((inst, span)) = &part.instrument
-            && !manifest.instruments.contains_key(inst)
-        {
-            return Err(ev.err(
-                *span,
-                format!("el instrumento `{inst}` no está en quetz.toml"),
-            ));
-        }
-        let layers = ev.parts.entry(part.name.as_str()).or_default();
-        let same = |i: &usize| {
-            program.parts[*i].instrument.as_ref().map(|x| &x.0)
-                == part.instrument.as_ref().map(|x| &x.0)
-        };
-        if layers.iter().any(same) {
-            return Err(ev.err(
-                part.name_span,
-                format!("ya hay una parte `{}` con ese mismo instrumento", part.name),
-            ));
-        }
-        layers.push(idx);
+    for m in 0..ev.modules.len() {
+        ev.declare(m)?;
     }
-    for f in &program.fns {
-        ev.check_name(&f.name, f.name_span, "la función")?;
-        ev.check_params(&f.params)?;
-        if ev.parts.contains_key(f.name.as_str()) || ev.fns.insert(&f.name, f).is_some() {
-            return Err(ev.err(
-                f.name_span,
-                format!("ya hay una parte o función llamada `{}`", f.name),
-            ));
-        }
+    let mut order = Vec::new();
+    post_order(sources, 0, &mut vec![false; sources.len()], &mut order);
+    for m in order {
+        let globals = ev.eval_globals(m)?;
+        ev.modules[m]
+            .globals
+            .set(globals)
+            .ok()
+            .expect("cada módulo se evalúa una vez");
     }
 
-    let mut globals = BTreeMap::new();
-    for stmt in &program.globals {
-        let Stmt::Let {
-            name,
-            name_span,
-            value,
-            ..
-        } = stmt
-        else {
-            unreachable!("el parser solo deja `val` en el nivel superior")
-        };
-        ev.check_var(name, *name_span)?;
-        if globals.contains_key(name) {
-            return Err(ev.err(*name_span, format!("`{name}` ya está definido")));
-        }
-        let env = Env {
-            globals: &globals,
-            scopes: Vec::new(),
-            depth: 0,
-        };
-        let v = ev.value(value, &env)?;
-        globals.insert(name.clone(), v);
-    }
-
+    let globals = ev.modules[0].globals.get().expect("evaluado arriba");
     let env = Env {
-        globals: &globals,
+        module: 0,
+        globals,
         scopes: Vec::new(),
         depth: 0,
     };
     let mut song = Pattern::default();
-    for play in &program.plays {
+    for play in &sources[0].program.plays {
         let p = ev.pattern(play, &env)?;
         song.push_at(song.length, p);
         ev.check_size(song.events.len(), song.length, play.span())?;
@@ -274,9 +273,125 @@ pub fn evaluate(
     ev.finish(song)
 }
 
+/// Módulos en orden de dependencia: cada uno después de los que importa.
+fn post_order(sources: &[Source], m: usize, seen: &mut Vec<bool>, out: &mut Vec<usize>) {
+    if std::mem::replace(&mut seen[m], true) {
+        return;
+    }
+    for &k in sources[m].imports.values() {
+        post_order(sources, k, seen, out);
+    }
+    out.push(m);
+}
+
 impl Eval<'_> {
+    /// Registra las partes y funciones de un módulo y valida sus nombres.
+    fn declare(&mut self, m: usize) -> Result<(), Diagnostic> {
+        let program = self.modules[m].program;
+        let mut parts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut fns = BTreeMap::new();
+        for (idx, part) in program.parts.iter().enumerate() {
+            self.check_name(&part.name, part.name_span, "la parte")?;
+            if let Some((inst, span)) = &part.instrument
+                && !self.manifest.instruments.contains_key(inst)
+            {
+                return Err(self.err(
+                    *span,
+                    format!("el instrumento `{inst}` no está en quetz.toml"),
+                ));
+            }
+            if part.reassign && part.instrument.is_none() {
+                return Err(self.err(
+                    part.name_span,
+                    format!(
+                        "`part {} = ...` reasigna el instrumento: ponle `@instrumento` antes",
+                        part.name
+                    ),
+                ));
+            }
+            let layers = parts.entry(part.name.as_str()).or_default();
+            let same = |i: &usize| {
+                program.parts[*i].instrument.as_ref().map(|x| &x.0)
+                    == part.instrument.as_ref().map(|x| &x.0)
+            };
+            if layers.iter().any(same) {
+                return Err(self.err(
+                    part.name_span,
+                    format!("ya hay una parte `{}` con ese mismo instrumento", part.name),
+                ));
+            }
+            layers.push(idx);
+        }
+        for f in &program.fns {
+            self.check_name(&f.name, f.name_span, "la función")?;
+            if parts.contains_key(f.name.as_str()) || fns.insert(f.name.as_str(), f).is_some() {
+                return Err(self.err(
+                    f.name_span,
+                    format!("ya hay una parte o función llamada `{}`", f.name),
+                ));
+            }
+        }
+        for import in &program.imports {
+            if parts.contains_key(import.alias.as_str()) || fns.contains_key(import.alias.as_str())
+            {
+                return Err(self.err(
+                    import.span,
+                    format!(
+                        "`{}` ya es una parte o función; usa otro alias con `as`",
+                        import.alias
+                    ),
+                ));
+            }
+        }
+        self.modules[m].parts = parts;
+        self.modules[m].fns = fns;
+        for part in &program.parts {
+            self.check_params(&part.params)?;
+        }
+        for f in &program.fns {
+            self.check_params(&f.params)?;
+        }
+        Ok(())
+    }
+
+    fn eval_globals(&self, m: usize) -> Result<BTreeMap<String, Value>, Diagnostic> {
+        let mut globals = BTreeMap::new();
+        for stmt in &self.modules[m].program.globals {
+            let Stmt::Let {
+                name,
+                name_span,
+                value,
+                ..
+            } = stmt
+            else {
+                unreachable!("el parser solo deja `val` en el nivel superior")
+            };
+            self.check_var(name, *name_span)?;
+            if globals.contains_key(name) {
+                return Err(self.err(*name_span, format!("`{name}` ya está definido")));
+            }
+            let env = Env {
+                module: m,
+                globals: &globals,
+                scopes: Vec::new(),
+                depth: 0,
+            };
+            let v = self.value(value, &env)?;
+            globals.insert(name.clone(), v);
+        }
+        Ok(globals)
+    }
+}
+
+impl Eval<'_> {
+    /// El módulo donde está escrito el código de `span`.
+    fn module(&self, span: Span) -> &Module<'_> {
+        &self.modules[span.file]
+    }
+
     fn err(&self, span: Span, msg: String) -> Diagnostic {
-        Diagnostic::new(self.file, self.src, span, msg)
+        let m = self.module(span);
+        Diagnostic::new(m.file, m.src, span, msg)
     }
 
     /// Un paso de evaluación; corta los ciclos y recursiones sin fin (RNF-02).
@@ -332,7 +447,8 @@ impl Eval<'_> {
 
     fn check_var(&self, name: &str, span: Span) -> Result<(), Diagnostic> {
         self.check_name(name, span, "la variable")?;
-        if self.parts.contains_key(name) || self.fns.contains_key(name) {
+        let m = self.module(span);
+        if m.parts.contains_key(name) || m.fns.contains_key(name) || m.imports.contains_key(name) {
             return Err(self.err(
                 span,
                 format!("`{name}` ya es una parte o función; elige otro nombre"),
@@ -347,8 +463,8 @@ impl Eval<'_> {
         for e in song.events {
             let Some(inst) = e.inst else {
                 return Err(match e.owner {
-                    Some(i) => {
-                        let part = &self.program.parts[i];
+                    Some((m, i)) => {
+                        let part = &self.modules[m].program.parts[i];
                         let name = &part.name;
                         self.err(part.name_span, format!("la parte `{name}` no tiene instrumento: agrega `@instrumento` antes de `part {name}`"))
                     }
@@ -356,16 +472,6 @@ impl Eval<'_> {
                 });
             };
             let name = self.instruments[inst];
-            // shortcut: los samples se tocan desde la iteración 4 (RF-15); por ahora se rechazan aquí.
-            if matches!(
-                self.manifest.instruments[name].timbre,
-                Timbre::Sample { .. }
-            ) {
-                return Err(self.err(
-                    e.origin,
-                    format!("`{name}` usa un sample y todavía no se pueden tocar samples"),
-                ));
-            }
             if !(0..=127).contains(&e.midi) {
                 return Err(self.err(
                     e.origin,
@@ -628,8 +734,8 @@ impl Eval<'_> {
             Expr::Ident { name, span } => {
                 if let Some(v) = env.get(name) {
                     Ok(v.clone())
-                } else if self.parts.contains_key(name.as_str()) {
-                    self.play_part(name, *span, Vec::new(), None, env)
+                } else if self.module(*span).parts.contains_key(name.as_str()) {
+                    self.play_part(span.file, name, *span, Vec::new(), None, env)
                         .map(Value::pat)
                 } else if let Some(c) = math::constant(name) {
                     Ok(Value::Num(c))
@@ -637,7 +743,12 @@ impl Eval<'_> {
                     Ok(Value::Pitch(m))
                 } else if name == "_" {
                     Err(self.err(*span, "el silencio necesita duración, como `_(500)`".into()))
-                } else if self.fns.contains_key(name.as_str()) {
+                } else if self.module(*span).imports.contains_key(name) {
+                    Err(self.err(
+                        *span,
+                        format!("`{name}` es un módulo: usa una de sus partes, como `{name}.riff`"),
+                    ))
+                } else if self.module(*span).fns.contains_key(name.as_str()) {
                     Err(self.err(
                         *span,
                         format!("`{name}` es una función: llámala con paréntesis"),
@@ -717,6 +828,7 @@ impl Eval<'_> {
                 }
                 // El cuerpo ve las variables de alrededor, pero no las puede reasignar.
                 let mut inner = Env {
+                    module: env.module,
                     globals: env.globals,
                     scopes: Vec::new(),
                     depth: env.depth,
@@ -765,21 +877,35 @@ impl Eval<'_> {
                 name_span,
                 args,
                 span,
-            } => self.method(target, name, *name_span, args.as_deref(), *span, env),
+            } => match self.import_of(target, env) {
+                Some(k) => self.member(k, name, *name_span, args.as_deref(), env),
+                None => self.method(target, name, *name_span, args.as_deref(), *span, env),
+            },
             Expr::Layer {
                 target,
                 instrument,
                 instrument_span,
                 ..
             } => {
-                let (name, span, args): (&String, Span, &[Arg]) = match target.as_ref() {
-                    Expr::Ident { name, span } => (name, *span, &[]),
+                // `riff@piano`, `riff(2)@piano` o, de otro módulo, `samp.riff@bass`.
+                let (m, name, span, args): (usize, &String, Span, &[Arg]) = match target.as_ref() {
+                    Expr::Ident { name, span } => (span.file, name, *span, &[]),
                     Expr::Call {
                         name,
                         name_span,
                         args,
                         ..
-                    } => (name, *name_span, args),
+                    } => (name_span.file, name, *name_span, args),
+                    Expr::Method {
+                        target: alias,
+                        name,
+                        name_span,
+                        args,
+                        ..
+                    } if self.import_of(alias, env).is_some() => {
+                        let k = self.import_of(alias, env).expect("comprobado");
+                        (k, name, *name_span, args.as_deref().unwrap_or(&[]))
+                    }
                     other => {
                         return Err(self.err(
                             other.span(),
@@ -787,12 +913,13 @@ impl Eval<'_> {
                         ));
                     }
                 };
-                if !self.parts.contains_key(name.as_str()) {
+                if !self.modules[m].parts.contains_key(name.as_str()) {
                     return Err(self.err(span, format!("no hay ninguna parte llamada `{name}`")));
                 }
                 let values =
                     self.positional(args, env, "los argumentos de una parte van sin nombre")?;
                 self.play_part(
+                    m,
                     name,
                     span,
                     values,
@@ -1111,15 +1238,16 @@ impl Eval<'_> {
                     )),
                 }
             }
-            _ if self.fns.contains_key(name) => {
+            _ if self.module(name_span).fns.contains_key(name) => {
                 let values =
                     self.positional(args, env, "los argumentos de una función van sin nombre")?;
-                self.call_fn(self.fns[name], values, name_span, env)
+                let f = self.module(name_span).fns[name];
+                self.call_fn(name_span.file, f, values, name_span, env)
             }
-            _ if self.parts.contains_key(name) => {
+            _ if self.module(name_span).parts.contains_key(name) => {
                 let values =
                     self.positional(args, env, "los argumentos de una parte van sin nombre")?;
-                self.play_part(name, name_span, values, None, env)
+                self.play_part(name_span.file, name, name_span, values, None, env)
                     .map(Value::pat)
             }
             _ => {
@@ -1224,13 +1352,25 @@ impl Eval<'_> {
         Ok(env.depth + 1)
     }
 
+    /// `Env` nuevo para el cuerpo de una parte o `fn` del módulo `m`: solo ve sus parámetros y
+    /// los `val` globales de su propio módulo.
     fn bind<'g>(
-        &self,
-        globals: &'g BTreeMap<String, Value>,
+        &'g self,
+        m: usize,
         params: &[(String, Span)],
         values: Vec<Value>,
         depth: usize,
+        env: &Env<'g>,
     ) -> Env<'g> {
+        // Mientras se evalúan los `val` de un módulo, sus globales todavía no están cerradas.
+        let globals = if m == env.module {
+            env.globals
+        } else {
+            self.modules[m]
+                .globals
+                .get()
+                .expect("los módulos importados se evalúan antes")
+        };
         let scope = params
             .iter()
             .zip(values)
@@ -1245,14 +1385,64 @@ impl Eval<'_> {
             })
             .collect();
         Env {
+            module: m,
             globals,
             scopes: vec![scope],
             depth,
         }
     }
 
+    /// Si `e` es el alias de un `import` (y no una variable), el número del módulo.
+    fn import_of(&self, e: &Expr, env: &Env) -> Option<usize> {
+        match e {
+            Expr::Ident { name, span } if env.get(name).is_none() => {
+                self.module(*span).imports.get(name).copied()
+            }
+            _ => None,
+        }
+    }
+
+    /// `alias.nombre` o `alias.nombre(args)`: una parte, función o `val` del módulo `k`.
+    fn member(
+        &self,
+        k: usize,
+        name: &str,
+        span: Span,
+        args: Option<&[Arg]>,
+        env: &Env,
+    ) -> Result<Value, Diagnostic> {
+        let module = &self.modules[k];
+        let values = self.positional(args.unwrap_or(&[]), env, "los argumentos van sin nombre")?;
+        if module.parts.contains_key(name) {
+            return self
+                .play_part(k, name, span, values, None, env)
+                .map(Value::pat);
+        }
+        if let Some(f) = module.fns.get(name) {
+            if args.is_none() {
+                return Err(self.err(
+                    span,
+                    format!("`{name}` es una función: llámala con paréntesis"),
+                ));
+            }
+            return self.call_fn(k, f, values, span, env);
+        }
+        match (module.globals.get().and_then(|g| g.get(name)), args) {
+            (Some(v), None) => Ok(v.clone()),
+            (Some(v), Some(a)) => self.apply(v.clone(), a, span, env),
+            (None, _) => Err(self.err(
+                span,
+                format!(
+                    "{} no tiene una parte, función ni `val` llamada `{name}`",
+                    module.file
+                ),
+            )),
+        }
+    }
+
     fn call_fn(
         &self,
+        m: usize,
         f: &Func,
         values: Vec<Value>,
         span: Span,
@@ -1270,15 +1460,16 @@ impl Eval<'_> {
                 ),
             ));
         }
-        let mut inner = self.bind(env.globals, &f.params, values, depth);
+        let mut inner = self.bind(m, &f.params, values, depth, env);
         let mut unused = Pattern::default();
         self.exec(&f.body, &mut inner, Mode::Fn, &mut unused)?
             .ok_or_else(|| self.err(span, format!("`{}` terminó sin `return`", f.name)))
     }
 
-    /// Toca las capas de una parte (todas, o solo la de `only`) con sus argumentos.
+    /// Toca las capas de la parte `name` del módulo `m` (todas, o solo la de `only`).
     fn play_part(
         &self,
+        m: usize,
         name: &str,
         span: Span,
         values: Vec<Value>,
@@ -1286,12 +1477,13 @@ impl Eval<'_> {
         env: &Env,
     ) -> Result<Pattern, Diagnostic> {
         let depth = self.enter(env, span)?;
-        let layers: Vec<usize> = self.parts[name]
+        let program = self.modules[m].program;
+        let layers: Vec<usize> = self.modules[m].parts[name]
             .iter()
             .copied()
             .filter(|i| {
                 only.is_none_or(|(inst, _)| {
-                    self.program.parts[*i]
+                    program.parts[*i]
                         .instrument
                         .as_ref()
                         .is_some_and(|(li, _)| li == inst)
@@ -1305,7 +1497,7 @@ impl Eval<'_> {
         }
         let mut out = Pattern::default();
         for idx in layers {
-            let layer = &self.program.parts[idx];
+            let layer = &program.parts[idx];
             if layer.params.len() != values.len() {
                 return Err(self.err(
                     span,
@@ -1316,7 +1508,7 @@ impl Eval<'_> {
                     ),
                 ));
             }
-            let mut inner = self.bind(env.globals, &layer.params, values.clone(), depth);
+            let mut inner = self.bind(m, &layer.params, values.clone(), depth, env);
             let mut acc = Pattern::default();
             self.exec(&layer.body, &mut inner, Mode::Part, &mut acc)?;
             let inst = layer.instrument.as_ref().map(|(i, _)| {
@@ -1325,8 +1517,10 @@ impl Eval<'_> {
                     .expect("validado al definir")
             });
             let acc = acc.map(|e| match inst {
+                // `part x = ...` reemplaza el instrumento; una parte normal solo llena el que falta.
+                Some(i) if layer.reassign => e.inst = Some(i),
                 Some(i) => e.inst = e.inst.or(Some(i)),
-                None if e.inst.is_none() => e.owner = e.owner.or(Some(idx)),
+                None if e.inst.is_none() => e.owner = e.owner.or(Some((m, idx))),
                 None => {}
             });
             out.push_at(0.0, acc);
@@ -1663,7 +1857,8 @@ mod tests {
         );
         assert!(err("@violin part r { do(1) }").contains("no está en quetz.toml"));
         assert!(err("@guitar part r { do(1, vel: 2) }\nplay r").contains("de 0 a 1"));
-        assert!(err("@kick part r { do(1) }\nplay r").contains("sample"));
+        // El evaluador acepta samples; cargarlos es de `compile_project` (pruebas en lib.rs).
+        assert!(run("@kick part r { do(1) }\nplay r").is_ok());
         assert!(err("play nada").contains("no está definido"));
         assert!(err("@guitar part r { 3 }\nplay r").contains("no un número"));
         assert!(err("@guitar part r { do(1) >> 2 }\nplay r").contains("unen patrones"));
