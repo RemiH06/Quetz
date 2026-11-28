@@ -62,8 +62,8 @@ La especificación completa está en [`docs/diseno.md`](docs/diseno.md); los req
 2. Clona el repositorio y compila en modo release:
 
    ```bash
-   git clone https://github.com/RemiH06/quetz.git
-   cd quetz
+   git clone https://github.com/RemiH06/Quetz.git
+   cd Quetz
    cargo build --release
    ```
 
