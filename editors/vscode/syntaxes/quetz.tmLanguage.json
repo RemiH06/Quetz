@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Quetz",
+  "scopeName": "source.quetz",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#string" },
+    { "include": "#decorator" },
+    { "include": "#declaration" },
+    { "include": "#keyword" },
+    { "include": "#note" },
+    { "include": "#number" },
+    { "include": "#call" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": { "name": "comment.line.double-slash.quetz", "match": "//.*$" },
+    "string": {
+      "name": "string.quoted.double.quetz",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.quetz", "match": "\\\\[n\"\\\\]" }]
+    },
+    "decorator": {
+      "comment": "@guitar (decorador) y riff@piano (capa). El color real lo pone el servidor.",
+      "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.decorator.quetz" },
+        "2": { "name": "entity.name.function.decorator.quetz" }
+      }
+    },
+    "declaration": {
+      "match": "\\b(part|fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "storage.type.quetz" },
+        "2": { "name": "entity.name.function.quetz" }
+      }
+    },
+    "keyword": {
+      "patterns": [
+        { "name": "keyword.control.quetz", "match": "\\b(if|else|for|in|return|play)\\b" },
+        { "name": "storage.type.quetz", "match": "\\b(part|fn|val|var|import|as)\\b" },
+        { "name": "constant.language.quetz", "match": "\\b(true|false)\\b" }
+      ]
+    },
+    "note": {
+      "comment": "Solfeo de do fijo con alteración y octava (do#5, sib3) y el silencio _.",
+      "patterns": [
+        {
+          "name": "constant.other.note.quetz",
+          "match": "\\b(do|re|mi|fa|sol|la|si)(#|b)?[0-9]?(?![A-Za-z0-9_#])"
+        },
+        { "name": "constant.other.rest.quetz", "match": "(?<![A-Za-z0-9_])_(?![A-Za-z0-9_])" }
+      ]
+    },
+    "number": {
+      "name": "constant.numeric.quetz",
+      "match": "\\b\\d+(\\.\\d+)?(/\\d+|ms|s|b)?\\b"
+    },
+    "call": {
+      "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(?=\\()",
+      "captures": { "1": { "name": "support.function.quetz" } }
+    },
+    "operator": {
+      "name": "keyword.operator.quetz",
+      "match": ">>|\\.\\.|&&|\\|\\||[=!<>]=?|[-+*/%&]"
+    }
+  }
+}

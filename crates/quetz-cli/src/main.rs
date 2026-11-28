@@ -1,5 +1,7 @@
 //! `quetz`: CLI sobre `quetz-core`. Aquí vive toda la E/S.
 
+mod lsp;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -9,7 +11,8 @@ use quetz_core::{Manifest, STACK_BYTES, Score};
 const USAGE: &str = "uso:
   quetz check <archivo.qtz>
   quetz score <archivo.qtz> [-o <salida.json>] [--seed N]
-  quetz render <archivo.qtz> -o <salida.wav> [--seed N]";
+  quetz render <archivo.qtz> -o <salida.wav> [--seed N]
+  quetz lsp                      (servidor para editores, por stdin/stdout)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,6 +50,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
     let seed = take_seed(&mut args)?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["lsp"] => lsp::run(),
         ["check", file] => {
             let (_, score) = load(Path::new(file), seed)?;
             println!(

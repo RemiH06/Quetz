@@ -6,6 +6,7 @@ pub mod eval;
 pub mod export;
 mod lexer;
 pub mod manifest;
+pub mod marks;
 mod math;
 pub mod parser;
 pub mod synth;

@@ -250,6 +250,45 @@ pub fn parse(file: &str, src: &str) -> Result<Manifest, Diagnostic> {
     })
 }
 
+#[derive(Deserialize)]
+struct LooseManifest {
+    #[serde(default)]
+    instruments: BTreeMap<String, LooseInstrument>,
+}
+
+#[derive(Deserialize)]
+struct LooseInstrument {
+    color: Option<Spanned<String>>,
+}
+
+/// Color de cada instrumento y dónde está escrito (sin comillas), para el editor. A diferencia
+/// de `parse`, solo exige TOML válido: con un color repetido o una fórmula rota los colores
+/// siguen ahí, que es justo cuando hacen falta. Ignora los colores que no son `#RRGGBB`.
+pub fn colors(src: &str) -> Vec<(String, String, Span)> {
+    let Ok(raw) = toml::from_str::<LooseManifest>(src) else {
+        return Vec::new();
+    };
+    raw.instruments
+        .into_iter()
+        .filter_map(|(name, inst)| {
+            let c = inst.color?;
+            let hex = c.get_ref();
+            let valid = hex.len() == 7
+                && hex.starts_with('#')
+                && hex[1..].chars().all(|c| c.is_ascii_hexdigit());
+            // El rango de toml incluye las comillas.
+            let s = span_of(&c);
+            valid.then(|| {
+                (
+                    name,
+                    hex.to_ascii_uppercase(),
+                    Span::new(s.start + 1, s.end - 1),
+                )
+            })
+        })
+        .collect()
+}
+
 fn is_ident(s: &str) -> bool {
     let mut chars = s.chars();
     chars
@@ -275,6 +314,23 @@ mod tests {
             panic!()
         };
         assert_eq!(table.len(), TABLE_SIZE);
+    }
+
+    #[test]
+    fn colores_para_el_editor() {
+        // Color repetido y fórmula rota: `parse` falla, `colors` no.
+        let src = "[instruments.a]\ncolor = \"#e4572e\"\nwave = \"sin(\"\n[instruments.b]\ncolor = '#E4572E'\n[instruments.c]\ncolor = \"rojo\"";
+        assert!(parse("q", src).is_err());
+        let c = colors(src);
+        let got: Vec<_> = c
+            .iter()
+            .map(|(n, hex, s)| (n.as_str(), hex.as_str(), &src[s.start..s.end]))
+            .collect();
+        assert_eq!(
+            got,
+            vec![("a", "#E4572E", "#e4572e"), ("b", "#E4572E", "#E4572E")]
+        );
+        assert!(colors("[instruments.a\n").is_empty());
     }
 
     #[test]

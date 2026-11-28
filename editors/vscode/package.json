@@ -1,0 +1,39 @@
+{
+  "name": "quetz",
+  "displayName": "Quetz",
+  "description": "Quetz: errores en vivo y cada parte pintada con el color de su instrumento.",
+  "version": "0.1.0",
+  "publisher": "remih06",
+  "license": "AGPL-3.0-only",
+  "repository": { "type": "git", "url": "https://github.com/RemiH06/Quetz" },
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:**/quetz.toml"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "quetz",
+        "aliases": ["Quetz"],
+        "extensions": [".qtz"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "quetz", "scopeName": "source.quetz", "path": "./syntaxes/quetz.tmLanguage.json" }
+    ],
+    "configuration": {
+      "title": "Quetz",
+      "properties": {
+        "quetz.path": {
+          "type": "string",
+          "default": "quetz",
+          "markdownDescription": "Ruta del ejecutable `quetz`. Por omisión se busca en el `PATH`. Se aplica al recargar la ventana."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

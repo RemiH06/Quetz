@@ -86,6 +86,7 @@ La especificación completa está en [`docs/diseno.md`](docs/diseno.md); los req
 - `quetz check <archivo.qtz>` valida el proyecto sin renderizar. Sale con código distinto de 0 si hay errores, así que sirve para CI.
 - `quetz score <archivo.qtz> [-o salida.json]` emite la partitura en JSON (versión 0 del formato), en pantalla o en un archivo.
 - `quetz render <archivo.qtz> -o salida.wav` renderiza a WAV mono de 16 bits, normalizado a -1 dBFS.
+- `quetz lsp` es el servidor de lenguaje que usa la extensión de VS Code (`editors/vscode/`). Habla LSP por la entrada y salida estándar.
 - `--seed N` (en `score` y `render`) cambia la semilla global de `rand` y `noise`. Por omisión es 0.
 
 Los errores citan archivo, línea y columna:
@@ -107,13 +108,13 @@ examples/demo.qtz:21:6: error: la parte `subida` no tiene instrumento: agrega `@
 - Módulos con `import`, acceso a partes, funciones y `val` de otro archivo, y detección de `import` circulares.
 - Instrumentos por fórmula (`wave = "sin(x) + 0.4*sin(2*x)"`) con envolvente ADSR, o por sample WAV con nota raíz y transposición por remuestreo.
 - Límites que garantizan una salida finita (pasos, anidación, eventos y una hora de partitura), con mensajes que dicen cuál se excedió.
+- Extensión de VS Code (`editors/vscode/`) sobre `quetz lsp`: cada parte pintada con el color de su instrumento, errores en vivo y selector de color en `quetz.toml`.
 - Núcleo (`quetz-core`) sin entrada ni salida de archivos: recibe un lector, así la CLI y una futura versión en el navegador usan el mismo código.
 
 ## Características futuras
 
 - QuetzBeats: un DAW que usa Quetz como biblioteca, con QuetzBoard y la transcripción de canciones a Quetz.
 - Build en WebAssembly con el mismo determinismo que el nativo.
-- Extensión de editor que pinta cada parte con el color de su instrumento.
 - Eventos solo visuales, efectos, formas independientes del timbre, microtonos y tempo variable.
 
 ## Autoría
