@@ -5,22 +5,44 @@
   "version": "0.1.0",
   "publisher": "remih06",
   "license": "AGPL-3.0-only",
-  "repository": { "type": "git", "url": "https://github.com/RemiH06/Quetz" },
-  "engines": { "vscode": "^1.82.0" },
-  "categories": ["Programming Languages"],
+  "icon": "icons/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RemiH06/Quetz"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["workspaceContains:**/quetz.toml"],
+  "activationEvents": [
+    "workspaceContains:**/quetz.toml"
+  ],
   "contributes": {
     "languages": [
       {
         "id": "quetz",
-        "aliases": ["Quetz"],
-        "extensions": [".qtz"],
-        "configuration": "./language-configuration.json"
+        "aliases": [
+          "Quetz"
+        ],
+        "extensions": [
+          ".qtz"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/qtz.svg",
+          "dark": "./icons/qtz.svg"
+        }
       }
     ],
     "grammars": [
-      { "language": "quetz", "scopeName": "source.quetz", "path": "./syntaxes/quetz.tmLanguage.json" }
+      {
+        "language": "quetz",
+        "scopeName": "source.quetz",
+        "path": "./syntaxes/quetz.tmLanguage.json"
+      }
     ],
     "configuration": {
       "title": "Quetz",
